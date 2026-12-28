@@ -1,0 +1,33 @@
+{
+  "name": "dreamland-office",
+  "version": "1.0.0",
+  "description": "A Dream Land-inspired live pixel-art control room for visualizing 30+ parallel Codex subagents with 24 distinct original characters, 6 canonical color variants, an accessible roster, and live task drawers.",
+  "author": {
+    "name": "keithlyx"
+  },
+  "license": "MIT",
+  "keywords": [
+    "subagents",
+    "pixel art",
+    "dreamland",
+    "visualization",
+    "real-time",
+    "multi-agent"
+  ],
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "Dreamland Office",
+    "shortDescription": "Watch 30+ subagents work in a Dream Land-inspired pixel office",
+    "longDescription": "A cross-platform live pixel-art control room that mirrors Codex subagents in real time: 24 distinct Dreamland-inspired pixel characters first, followed by 6 canonical color variants (plus overflow palettes), celebratory delivery hops, stall alerts, and a synchronized accessible roster & task history drawer.",
+    "developerName": "keithlyx",
+    "category": "Fun",
+    "capabilities": ["Interactive", "Read"],
+    "brandColor": "#ff85b3",
+    "defaultPrompt": [
+      "Open Dreamland Office to watch my subagents work",
+      "Launch a 30-agent Dreamland Office demo"
+    ],
+    "screenshots": []
+  }
+}

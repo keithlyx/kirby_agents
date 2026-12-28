@@ -1,0 +1,5 @@
+interface:
+  display_name: "Dreamland Office"
+  short_description: "Live Dream Land pixel control room for 30+ subagents"
+policy:
+  allow_implicit_invocation: true
