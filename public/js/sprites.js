@@ -1,5 +1,5 @@
-/* Dreamland Office — sprite loader, dynamic character sheet cache,
-   pastel fallbacks, and shared 1280x720 room layout constants */
+/* Kirby Agents — Waddle Dee Town sprite loader, dynamic character sheet cache,
+   sunny Dream Land fallbacks, and shared 1280x720 outdoor town layout constants */
 
 export const FRAMES = {
   IDLE_FRONT: 0,
@@ -15,34 +15,35 @@ export const FRAMES = {
 
 export const SHEET_FRAME_COUNT = 9;
 export const DEFAULT_COORDINATOR = {
-  id: "star-puff",
-  displayName: "Star Puff",
-  portraitUrl: "/assets/cast/star-puff/portrait.png",
-  sheetUrl: "/assets/cast/star-puff/sheet.png",
+  id: "kirby",
+  displayName: "Kirby",
+  portraitUrl: "/assets/cast/kirby/portrait.png",
+  sheetUrl: "/assets/cast/kirby/sheet.png",
 };
 
-// Room manifest: key -> [path under /assets/room/, logical display width]
-const ROOM_MANIFEST = {
-  floor_tile:       ["floor_tile.png", 96],
-  wall_tile:        ["wall_tile.png", 96],
-  window_hills:     ["window_hills.png", 156],
-  star_lamp:        ["star_lamp.png", 44],
-  desk_pink:        ["desk_pink.png", 136],
-  desk_mint:        ["desk_mint.png", 136],
-  chair_cloud:      ["chair_cloud.png", 46],
-  boss_desk_star:   ["boss_desk_star.png", 236],
-  boss_chair:       ["boss_chair.png", 78],
-  cushion_meadow:   ["cushion_meadow.png", 58],
-  cloud_pad:        ["cloud_pad.png", 74],
-  lounge_rug:       ["lounge_rug.png", 356],
-  bookshelf_pastel: ["bookshelf_pastel.png", 86],
-  potted_starplant: ["potted_starplant.png", 48],
-  coffee_bar:       ["coffee_bar.png", 104],
-  trash_bin:        ["trash_bin.png", 34],
-  banner_dreamland: ["banner_dreamland.png", 214],
+// Outdoor Waddle Dee Town manifest: key -> [path under /assets/town/, logical display width]
+const TOWN_MANIFEST = {
+  sky_hills_backdrop: ["sky_hills_backdrop.png", 1280],
+  grass_tile:         ["grass_tile.png", 96],
+  plaza_tile:         ["plaza_tile.png", 96],
+  stall_pink:         ["stall_pink.png", 142],
+  stall_mint:         ["stall_mint.png", 142],
+  stump_stool:        ["stump_stool.png", 44],
+  kirby_pavilion:     ["kirby_pavilion.png", 248],
+  kirby_cushion:      ["kirby_cushion.png", 64],
+  star_pad:           ["star_pad.png", 78],
+  cafe_cart:          ["cafe_cart.png", 140],
+  picnic_plaza:       ["picnic_plaza.png", 368],
+  picnic_blanket:     ["picnic_blanket.png", 58],
+  whispy_tree:        ["whispy_tree.png", 112],
+  star_lantern_post:  ["star_lantern_post.png", 48],
+  town_signpost:      ["town_signpost.png", 56],
+  flower_bush:        ["flower_bush.png", 48],
+  star_barrel:        ["star_barrel.png", 38],
+  festive_banner:     ["festive_banner.png", 264],
 };
 
-// Pastel palette used for graceful placeholders if any sprite is still loading
+// Vibrant Dream Land palette used for graceful placeholders if any sprite is still loading
 const FALLBACK_COLORS = [
   "#FF9EC4", "#F5A462", "#5F6DC4", "#5891E8", "#F7B27A",
   "#4D79D6", "#64D4C8", "#E6AC5E", "#D69CF0", "#E85D75",
@@ -86,42 +87,43 @@ export function fallbackColorFor(key) {
 }
 
 export function fallbackPortraitDataUri(character) {
-  const id = character?.id || character?.archetypeId || "agent";
+  const id = character?.id || character?.archetypeId || "kirby-ally";
   const color = fallbackColorFor(id);
   const slotNum = character?.slot != null ? String(character.slot).padStart(2, "0") : "★";
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">` +
     `<rect width="64" height="64" rx="14" fill="#FFF8EE"/>` +
-    `<circle cx="32" cy="34" r="20" fill="${color}" stroke="#2B1F3A" stroke-width="3"/>` +
+    `<circle cx="32" cy="34" r="20" fill="${color}" stroke="#291D38" stroke-width="3"/>` +
     `<ellipse cx="22" cy="36" rx="4" ry="2.4" fill="#FF6B9D" opacity="0.65"/>` +
     `<ellipse cx="42" cy="36" rx="4" ry="2.4" fill="#FF6B9D" opacity="0.65"/>` +
-    `<ellipse cx="26" cy="30" rx="2.6" ry="4.4" fill="#2B1F3A"/>` +
-    `<ellipse cx="38" cy="30" rx="2.6" ry="4.4" fill="#2B1F3A"/>` +
+    `<ellipse cx="26" cy="30" rx="2.6" ry="4.4" fill="#291D38"/>` +
+    `<ellipse cx="38" cy="30" rx="2.6" ry="4.4" fill="#291D38"/>` +
     `<circle cx="26.5" cy="28.3" r="1.1" fill="#FFFFFF"/>` +
     `<circle cx="38.5" cy="28.3" r="1.1" fill="#FFFFFF"/>` +
-    `<text x="32" y="13" text-anchor="middle" font-family="sans-serif" font-size="10" font-weight="700" fill="#2B1F3A">${slotNum}</text>` +
+    `<text x="32" y="13" text-anchor="middle" font-family="sans-serif" font-size="10" font-weight="700" fill="#291D38">${slotNum}</text>` +
     `</svg>`;
   return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
 }
 
-/* ===================================================== Room & Sheet Cache */
-const roomImages = new Map();
+/* ===================================================== Town & Sheet Cache */
+const townImages = new Map();
 const sheetCache = new Map(); // sheetUrl -> { status: 'loading'|'ready'|'error', img, frameW, frameH, promise }
-const roomReadyListeners = new Set();
+const townReadyListeners = new Set();
 
-export function onRoomAssetLoaded(cb) {
-  roomReadyListeners.add(cb);
-  return () => roomReadyListeners.delete(cb);
+export function onTownAssetLoaded(cb) {
+  townReadyListeners.add(cb);
+  return () => townReadyListeners.delete(cb);
 }
+export const onRoomAssetLoaded = onTownAssetLoaded;
 
-function notifyRoomAssetLoaded() {
-  for (const cb of roomReadyListeners) {
+function notifyTownAssetLoaded() {
+  for (const cb of townReadyListeners) {
     try { cb(); } catch { /* ignore */ }
   }
 }
 
-export function loadRoomSprites() {
-  const jobs = Object.entries(ROOM_MANIFEST).map(([name, [file, dw]]) =>
+export function loadTownSprites() {
+  const jobs = Object.entries(TOWN_MANIFEST).map(([name, [file, dw]]) =>
     new Promise((resolve) => {
       const img = new Image();
       img.onload = () => {
@@ -129,24 +131,26 @@ export function loadRoomSprites() {
         const h = img.naturalWidth > 0
           ? Math.max(8, Math.round((img.naturalHeight * dw) / img.naturalWidth))
           : dw;
-        roomImages.set(name, { img, w, h });
-        notifyRoomAssetLoaded();
+        townImages.set(name, { img, w, h });
+        notifyTownAssetLoaded();
         resolve();
       };
       img.onerror = () => {
         resolve();
       };
-      img.src = "/assets/room/" + file;
+      img.src = "/assets/town/" + file;
     })
   );
-  // Preload coordinator sheet in parallel (non-blocking)
+  // Preload Kirby coordinator sheet in parallel (non-blocking)
   loadCharacterSheet(DEFAULT_COORDINATOR.sheetUrl);
   return Promise.all(jobs);
 }
+export const loadRoomSprites = loadTownSprites;
 
-export function getRoomSprite(name) {
-  return roomImages.get(name) || null;
+export function getTownSprite(name) {
+  return townImages.get(name) || null;
 }
+export const getRoomSprite = getTownSprite;
 
 export function loadCharacterSheet(rawUrl) {
   const url = sanitizeAssetUrl(rawUrl);
@@ -185,9 +189,9 @@ export function loadCharacterSheet(rawUrl) {
   return entry;
 }
 
-/** Draw a room sprite anchored at bottom-center (x, yBottom). Returns true if drawn. */
-export function drawRoomSprite(ctx, name, x, yBottom, opts = {}) {
-  const s = roomImages.get(name);
+/** Draw a town sprite anchored at bottom-center (x, yBottom). Returns true if drawn. */
+export function drawTownSprite(ctx, name, x, yBottom, opts = {}) {
+  const s = townImages.get(name);
   if (!s) return false;
   ctx.save();
   const scale = opts.scale || 1;
@@ -212,10 +216,11 @@ export function drawRoomSprite(ctx, name, x, yBottom, opts = {}) {
   ctx.restore();
   return true;
 }
+export const drawRoomSprite = drawTownSprite;
 
-/** Draw a cute pastel fallback character if a character sheet hasn't loaded yet */
+/** Draw a cute Kirby-styled fallback character if a character sheet hasn't loaded yet */
 function drawFallbackCharacter(ctx, frameIdx, x, yBottom, w, h, opts = {}) {
-  const bodyColor = fallbackColorFor(opts.fallbackKey || opts.sheetUrl || "puff");
+  const bodyColor = fallbackColorFor(opts.fallbackKey || opts.sheetUrl || "kirby");
   const cx = x + (opts.dx || 0);
   const cy = yBottom - h * 0.42 + (opts.dy || 0);
   const r = Math.min(w, h) * 0.34;
@@ -224,14 +229,14 @@ function drawFallbackCharacter(ctx, frameIdx, x, yBottom, w, h, opts = {}) {
   if (opts.alpha != null) ctx.globalAlpha = opts.alpha;
 
   // Ground shadow
-  ctx.fillStyle = "rgba(43, 31, 58, 0.14)";
+  ctx.fillStyle = "rgba(41, 29, 56, 0.16)";
   ctx.beginPath();
   ctx.ellipse(cx, yBottom - 2, r * 0.9, r * 0.28, 0, 0, Math.PI * 2);
   ctx.fill();
 
   // Shoes
   ctx.fillStyle = "#D93B6E";
-  ctx.strokeStyle = "#2B1F3A";
+  ctx.strokeStyle = "#291D38";
   ctx.lineWidth = 2;
   const stepOff = frameIdx === FRAMES.WALK_SIDE_A ? 3 : frameIdx === FRAMES.WALK_SIDE_B ? -3 : 0;
   ctx.beginPath();
@@ -248,15 +253,15 @@ function drawFallbackCharacter(ctx, frameIdx, x, yBottom, w, h, opts = {}) {
   ctx.stroke();
 
   // Blush
-  ctx.fillStyle = "rgba(232, 93, 154, 0.55)";
+  ctx.fillStyle = "rgba(236, 92, 155, 0.58)";
   ctx.beginPath();
   ctx.ellipse(cx - r * 0.48, cy + r * 0.12, r * 0.18, r * 0.1, 0, 0, Math.PI * 2);
   ctx.ellipse(cx + r * 0.48, cy + r * 0.12, r * 0.18, r * 0.1, 0, 0, Math.PI * 2);
   ctx.fill();
 
   // Eyes based on pose
-  ctx.strokeStyle = "#2B1F3A";
-  ctx.fillStyle = "#2B1F3A";
+  ctx.strokeStyle = "#291D38";
+  ctx.fillStyle = "#291D38";
   ctx.lineWidth = 2;
   if (frameIdx === FRAMES.REST_SLEEP) {
     ctx.beginPath();
@@ -340,125 +345,149 @@ export function drawCharacterFrame(ctx, sheetUrl, frameIdx, x, yBottom, opts = {
   return { w: dw, h: dh };
 }
 
-/* =================================================== Dreamland Room Layout */
-// Logical 1280x720 stage engineered for 30 active workers + 16 resting workers + Star Coordinator
+/* ==================================== Outdoor Waddle Dee Town 1280x720 Map */
+// Engineered for 30 active Star Allies (8 craft stalls + 22 meadow star pads)
+// + 16 picnic lawn rest spots + Kirby's Warp Star Pavilion
 export const LAYOUT = {
   W: 1280,
   H: 720,
-  wallBottom: 148,
+  horizonY: 184,
+  wallBottom: 184,
 
-  // Main open vertical aisle separating desks/cloud-pads (left/center) from coordinator/lounge (right)
-  aisleX: 816,
-  corridors: [336, 470, 566, 640, 700],
-  door: { x: 816, y: 706 },
+  // Main cobblestone boulevard separating stalls/meadow (left) from Kirby pavilion/picnic lawn (right)
+  aisleX: 826,
+  corridors: [336, 462, 578, 650, 704],
+  door: { x: 826, y: 708 },
 
-  // Upper-right Star Coordinator zone
+  // Upper-right Kirby's Warp Star Delivery Pavilion
   boss: {
-    x: 1045,
-    chairBottom: 240,
-    bossBottom: 240,
-    deskBottom: 300,
-    headX: 1045,
-    headY: 168,
-    frontX: 1035,
-    frontY: 344,
-    inboxX: 958,
-    inboxY: 252,
+    x: 1046,
+    pavilionBottom: 314,
+    cushionBottom: 282,
+    bossBottom: 274,
+    headX: 1046,
+    headY: 196,
+    frontX: 1042,
+    frontY: 358,
+    inboxX: 948,
+    inboxY: 282,
   },
 
-  // Queue slots leading from front of Star Coordinator desk into main vertical aisle
+  // Queue slots leading from front of Kirby's Warp Star Pavilion down the cobblestone boulevard
   queueSlots: [
-    { x: 1035, y: 344 },
-    { x: 966,  y: 350 },
-    { x: 896,  y: 350 },
-    { x: 830,  y: 364 },
-    { x: 830,  y: 412 },
-    { x: 830,  y: 460 },
-    { x: 830,  y: 508 },
-    { x: 830,  y: 556 },
-    { x: 830,  y: 604 },
-    { x: 830,  y: 652 },
+    { x: 1042, y: 358 },
+    { x: 974,  y: 362 },
+    { x: 904,  y: 362 },
+    { x: 834,  y: 374 },
+    { x: 834,  y: 422 },
+    { x: 834,  y: 470 },
+    { x: 834,  y: 518 },
+    { x: 834,  y: 566 },
+    { x: 834,  y: 614 },
+    { x: 834,  y: 662 },
   ],
 
-  // Left/center 8 alternating pink/mint desks (2 rows x 4 cols)
+  // Left/center cobblestone plaza: 8 alternating berry-pink & mint-leaf Waddle Dee Town Craft Stalls
   desks: [
-    { x: 130, y: 286, style: "desk_pink" },
-    { x: 312, y: 286, style: "desk_mint" },
-    { x: 494, y: 286, style: "desk_pink" },
-    { x: 676, y: 286, style: "desk_mint" },
-    { x: 130, y: 422, style: "desk_mint" },
-    { x: 312, y: 422, style: "desk_pink" },
-    { x: 494, y: 422, style: "desk_mint" },
-    { x: 676, y: 422, style: "desk_pink" },
+    { x: 162, y: 306, style: "stall_pink" },
+    { x: 336, y: 306, style: "stall_mint" },
+    { x: 510, y: 306, style: "stall_pink" },
+    { x: 684, y: 306, style: "stall_mint" },
+    { x: 162, y: 434, style: "stall_mint" },
+    { x: 336, y: 434, style: "stall_pink" },
+    { x: 510, y: 434, style: "stall_mint" },
+    { x: 684, y: 434, style: "stall_pink" },
   ],
 
-  // 22 cloud standby workstation pads (8 + 7 + 7 = 22) -> 8 desks + 22 pads = 30 simultaneous workers
+  // Lower-left Green Greens Meadow: 22 Star Picnic Mats / Warp Pads (8 + 7 + 7 = 22)
   cloudPads: [
     // Row A (8 pads)
-    { x: 80,  y: 530 },
-    { x: 176, y: 530 },
-    { x: 272, y: 530 },
-    { x: 368, y: 530 },
-    { x: 464, y: 530 },
-    { x: 560, y: 530 },
-    { x: 656, y: 530 },
-    { x: 752, y: 530 },
+    { x: 78,  y: 544 },
+    { x: 172, y: 544 },
+    { x: 266, y: 544 },
+    { x: 360, y: 544 },
+    { x: 454, y: 544 },
+    { x: 548, y: 544 },
+    { x: 642, y: 544 },
+    { x: 736, y: 544 },
     // Row B (7 staggered pads)
-    { x: 128, y: 604 },
-    { x: 224, y: 604 },
-    { x: 320, y: 604 },
-    { x: 416, y: 604 },
-    { x: 512, y: 604 },
-    { x: 608, y: 604 },
-    { x: 704, y: 604 },
+    { x: 125, y: 616 },
+    { x: 219, y: 616 },
+    { x: 313, y: 616 },
+    { x: 407, y: 616 },
+    { x: 501, y: 616 },
+    { x: 595, y: 616 },
+    { x: 689, y: 616 },
     // Row C (7 meadow-edge pads)
-    { x: 80,  y: 678 },
-    { x: 176, y: 678 },
-    { x: 272, y: 678 },
-    { x: 368, y: 678 },
-    { x: 464, y: 678 },
-    { x: 560, y: 678 },
-    { x: 656, y: 678 },
+    { x: 78,  y: 688 },
+    { x: 172, y: 688 },
+    { x: 266, y: 688 },
+    { x: 360, y: 688 },
+    { x: 454, y: 688 },
+    { x: 548, y: 688 },
+    { x: 642, y: 688 },
   ],
 
-  // Lower-right cozy lounge (lounge_rug + cushions + coffee_bar) with 16 distinct rest spots
-  loungeRug: { x: 1052, y: 694 },
-  coffeeBar: { x: 1206, y: 468 },
+  // Lower-right Waddle Dee Café & Circular Star Fountain Picnic Lawn (16 quilted blanket spots)
+  picnicPlaza: { x: 1058, y: 702 },
+  cafeCart: { x: 1196, y: 474 },
   restSpots: [
-    // Upper lounge coffee spots (4)
-    { x: 906,  y: 468, kind: "coffee" },
-    { x: 978,  y: 468, kind: "coffee" },
-    { x: 1050, y: 468, kind: "coffee" },
-    { x: 1122, y: 468, kind: "coffee" },
-    // Meadow cushion row 1 (4)
-    { x: 908,  y: 540, kind: "cushion" },
-    { x: 988,  y: 540, kind: "cushion" },
-    { x: 1068, y: 540, kind: "cushion" },
-    { x: 1148, y: 540, kind: "cushion" },
-    // Meadow cushion row 2 (4)
-    { x: 942,  y: 610, kind: "cushion" },
-    { x: 1022, y: 610, kind: "cushion" },
-    { x: 1102, y: 610, kind: "cushion" },
-    { x: 1182, y: 610, kind: "cushion" },
-    // Meadow cushion row 3 (4)
-    { x: 908,  y: 680, kind: "cushion" },
-    { x: 988,  y: 680, kind: "cushion" },
-    { x: 1068, y: 680, kind: "cushion" },
-    { x: 1148, y: 680, kind: "cushion" },
+    // Waddle Dee Café terrace row (4)
+    { x: 890,  y: 478, kind: "blanket" },
+    { x: 956,  y: 478, kind: "blanket" },
+    { x: 1022, y: 478, kind: "blanket" },
+    { x: 1088, y: 478, kind: "blanket" },
+    // Picnic lawn row 1 (4)
+    { x: 910,  y: 548, kind: "blanket" },
+    { x: 992,  y: 548, kind: "blanket" },
+    { x: 1074, y: 548, kind: "blanket" },
+    { x: 1156, y: 548, kind: "blanket" },
+    // Picnic lawn row 2 (4)
+    { x: 938,  y: 616, kind: "blanket" },
+    { x: 1020, y: 616, kind: "blanket" },
+    { x: 1102, y: 616, kind: "blanket" },
+    { x: 1184, y: 616, kind: "blanket" },
+    // Picnic lawn row 3 (4)
+    { x: 910,  y: 684, kind: "blanket" },
+    { x: 992,  y: 684, kind: "blanket" },
+    { x: 1074, y: 684, kind: "blanket" },
+    { x: 1156, y: 684, kind: "blanket" },
   ],
 
-  // Trash bins for failed-task paper toss
+  // Wooden Star Barrels for failed-task paper toss
   trashBins: [
-    { x: 882, y: 318 },
-    { x: 774, y: 446 },
-    { x: 404, y: 326 },
+    { x: 888, y: 332 },
+    { x: 774, y: 416 },
+    { x: 423, y: 326 },
   ],
 
-  // Star lamp positions for ambient warm glow
+  // Glowing Wooden Star Lantern Posts lining the sunlit town boulevard border
   starLamps: [
-    { x: 280,  y: 92 },
-    { x: 550,  y: 92 },
-    { x: 830,  y: 92 },
-    { x: 1136, y: 92 },
+    { x: 256,  y: 204 },
+    { x: 616,  y: 204 },
+    { x: 844,  y: 204 },
+    { x: 1186, y: 204 },
+  ],
+
+  // Iconic smiling Whispy Woods apple trees framing the left & right edges of Waddle Dee Town
+  whispyTrees: [
+    { x: 48,   y: 252 },
+    { x: 1234, y: 278 },
+  ],
+
+  // Wooden Waddle Dee Town directional signpost near the plaza crossroad
+  townSignpost: { x: 776, y: 472 },
+
+  // Hanging Waddle Dee Town festive star pennant garland above the plaza entrance
+  festiveBanner: { x: 436, y: 168 },
+
+  // Blooming Dream Land flower bushes dotting the plaza border
+  flowerBushes: [
+    { x: 110,  y: 208 },
+    { x: 766,  y: 206 },
+    { x: 902,  y: 206 },
+    { x: 1244, y: 344 },
+    { x: 34,   y: 464 },
+    { x: 1244, y: 696 },
   ],
 };

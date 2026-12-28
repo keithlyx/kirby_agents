@@ -1,6 +1,6 @@
 # Testing & Verification Guide
 
-Dreamland Office enforces a 4-layer automated verification pipeline before any PR merges.
+Kirby Agents enforces a 4-layer automated verification pipeline before any PR merges.
 
 ## 1. Syntax Verification
 ```bash
@@ -14,10 +14,12 @@ npm test
 ```
 Covers:
 - **Deterministic Cast Allocator (`tests/unit/cast-allocator.test.mjs`):**
-  - Slots `01–24` assign 24 distinct characters in exact tier priority order.
-  - Slots `25–30` assign the 6 canonical Spray Paint color variants (`puff-sun` … `puff-shadow`).
-  - Slots `31–40` cycle cleanly through the 8 extended Spray Paint overflow palettes with `#31+` badges.
+  - Coordinator slot `00` resolves to `kirby` (`Kirby`).
+  - Slots `01–24` assign 24 distinct canonical Kirby characters (`Bandana Waddle Dee`, `Meta Knight`, `King Dedede`, …, `Chilly`) in exact tier priority order.
+  - Slots `25–30` assign the 6 primary Kirby color variants (`kirby-keeby` … `kirby-shadow`).
+  - Slots `31–40` cycle cleanly through the 8 extended Spray Paint Kirby overflow palettes (`kirby-snow` … `kirby-berry`) with `#31+` badges.
   - Sticky identity across repeated calls, reconnects, and recalls.
+  - Local sprite pack path validation under `~/.kirby-agents/packs/` and traversal rejection.
 - **Session Store & Stall Watchdog (`tests/unit/session-store.test.mjs`):**
   - Spawn, task update, cross-channel duplicate progress suppression, output throttling, completion, failure, recall, and stall timeout detection (`working` -> `stalled` -> recovered `working`).
 - **Codex JSONL Adapter (`tests/unit/codex-jsonl.test.mjs`):**
@@ -25,12 +27,13 @@ Covers:
   - Subagent `id` vs parent `session_id` distinction.
   - Fork-context `bornAt` timestamp filtering (parent history ignored).
   - Tail-8 UUID short ID stability.
+  - Waddle Dee Town demo scaling (1–35+ agents), replay controls, and HTTP/SSE endpoints.
 
 ## 3. Procedural Sprite QA
 ```bash
 npm run art:verify
 ```
-Verifies all **39 built-in sprites** (1 Coordinator + 24 distinct characters + 6 primary color variants + 8 extended Spray Paint overflow palettes):
+Verifies all **39 built-in canonical Kirby sprites** (Kirby Coordinator + 24 distinct Kirby characters + 6 primary Kirby color variants + 8 extended Spray Paint Kirby overflow palettes):
 - Exact dimensions (`128×128` portraits, `936×128` 9-frame pose strips).
 - Native RGBA transparency (no opaque background boxes).
 - Every frame has non-empty pixel content.
@@ -40,10 +43,14 @@ Verifies all **39 built-in sprites** (1 Coordinator + 24 distinct characters + 6
 ```bash
 npm run test:e2e
 ```
-Launches Dreamland Office in `--demo` mode across **1, 8, 16, and 30-agent** scenarios and validates via headless Chrome CDP at both **desktop (`1440×930`)** and **narrow sidebar (`380×900` & `460×900`)** viewports:
+Runs `tests/e2e/verify-kirby-agents.mjs`, launching Kirby Agents in `--demo` mode across **1, 8, 16, and 30-agent** Waddle Dee Town scenarios and validating via headless Chrome CDP at both **desktop (`1440×930`)** and **narrow sidebar (`380×900` & `460×900`)** viewports:
 - Zero runtime exceptions / console errors.
 - Zero horizontal overflow (`scrollWidth <= innerWidth`).
 - Exact distinct portrait counts (`1`, `8`, `16`, `30`).
-- Every roster row—including off-desk agents (`#16`, `#30`)—opens `#drawer` with matching name, character badge, task, and history.
+- Every roster row—including agents on Star Meadow Pads (`#16`, `#30`)—opens `#drawer` with matching name, character badge, task, and history.
 - Keyboard accessibility (`Enter` opens drawer, `Escape` closes drawer).
-- Captures verification screenshots to `tests/e2e/artifacts/`.
+- Captures verification screenshots to `tests/e2e/artifacts/`:
+  - `kirby-agents-16-desktop.png`
+  - `kirby-agents-30-desktop.png`
+  - `kirby-agents-30-sidebar.png`
+  - `kirby-agents-30-drawer.png`

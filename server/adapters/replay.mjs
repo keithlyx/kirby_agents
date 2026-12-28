@@ -1,5 +1,5 @@
 /**
- * Timestamp-merged Codex session replay adapter for Dreamland Office.
+ * Timestamp-merged Codex session replay adapter for Kirby Agents.
  *
  * Merges a root rollout JSONL file and its descendant subagent rollout files
  * in chronological order (skipping pre-birth forked parent context), compresses

@@ -1,8 +1,8 @@
-/* Dreamland Office — application boot, SSE client & reconnect manager,
+/* Kirby Agents — application boot, SSE client & reconnect manager,
    REST API integration (/api/state, /api/sessions, /api/sessions/select, /api/replay),
-   canvas interaction, render loop, and window.__officeDebug() hook. */
+   Waddle Dee Town canvas interaction, render loop, and window.__officeDebug() hook. */
 
-import { LAYOUT, loadRoomSprites } from "./sprites.js";
+import { LAYOUT, loadTownSprites } from "./sprites.js";
 import { Scene } from "./scene.js";
 import { Office } from "./actors.js";
 import { RosterController } from "./roster.js";
@@ -128,7 +128,7 @@ function boot() {
       agentCountEl.textContent = n === 1 ? "1 agent" : `${n} agents`;
     }
     if (sessionLabelEl) {
-      const lbl = appState.sessionLabel || (appState.demo ? "Dreamland Demo" : "Waiting for session");
+      const lbl = appState.sessionLabel || (appState.demo ? "Kirby Agents Demo" : "Waiting for session");
       sessionLabelEl.textContent = lbl;
       sessionLabelEl.title = lbl;
     }
@@ -307,7 +307,7 @@ function boot() {
         const w = office.spawn(a.id, a.name, a.character);
         w.setTask(a.task || a.name);
         if (a.history) w.setHistory(a.history);
-        w.setText(a.text || "Joining the Dreamland team…", now);
+        w.setText(a.text || "Arriving in Waddle Dee Town…", now);
         refreshChrome();
         roster.sync();
         break;
@@ -506,18 +506,18 @@ function boot() {
     requestAnimationFrame(frame);
   }
 
-  // Initial warm pastel loading screen before room sprites settle
-  ctx.fillStyle = "#FDF8F2";
+  // Initial sunny pastel loading screen before Waddle Dee Town sprites settle
+  ctx.fillStyle = "#E6F6FF";
   ctx.fillRect(0, 0, LAYOUT.W, LAYOUT.H);
-  ctx.fillStyle = "#2B1F3A";
+  ctx.fillStyle = "#291D38";
   ctx.font = "700 18px 'Inter', sans-serif";
-  ctx.fillText("Preparing Dreamland Office…", 44, 66);
+  ctx.fillText("Opening Waddle Dee Town…", 44, 66);
 
-  // Start rendering immediately with graceful fallbacks while room sprites finish loading
+  // Start rendering immediately with graceful fallbacks while town sprites finish loading
   scene.build();
   requestAnimationFrame(frame);
 
-  loadRoomSprites().then(() => {
+  loadTownSprites().then(() => {
     scene.dirty = true;
   });
 

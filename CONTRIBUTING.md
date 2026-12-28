@@ -1,25 +1,26 @@
-# Contributing to Dreamland Office
+# Contributing to Kirby Agents
 
-Thanks for helping make multi-agent coding more observable and delightful!
+Thanks for helping make multi-agent coding in **Waddle Dee Town Plaza** more observable and joyful!
 
 ## Local Setup
 
 - **Node.js 18+** (zero runtime npm dependencies required)
-- **Python 3.10+ with Pillow** (only needed when regenerating procedural sprites in `tools/`)
+- **Python 3.10+ with Pillow** (only needed when regenerating procedural sprites and Waddle Dee Town scenery in `tools/`)
 
 ```bash
 npm run check      # Syntax verify all JS/MJS modules
 npm test           # Run unit tests (cast allocator, session store, Codex JSONL adapter)
-npm run art:build  # Rebuild all 39 procedural pixel-art sprites + room assets
+npm run art:build  # Rebuild all 39 procedural Kirby pixel-art sprites + Waddle Dee Town scene assets
 npm run art:verify # Verify dimensions, alpha transparency, and 30-permutation uniqueness
-npm run demo:30    # Preview 30 concurrent agents on http://127.0.0.1:8792/
+npm run demo:30    # Preview 30 concurrent agents in Waddle Dee Town on http://127.0.0.1:8792/
 npm run test:e2e   # Run headless Chrome visual & layout E2E matrix (1, 8, 16, 30 agents)
 ```
 
-## IP & Asset Guidelines
+## Repository & Asset Guidelines
 
-- All art committed to this repository **must** be clean-room original pixel art generated via `tools/` (MIT-licensed).
-- Do not commit ripped game sprites or trademarked third-party assets. Users who want custom local packs can use the documented local loader in [docs/SPRITE_PACK_SPEC.md](docs/SPRITE_PACK_SPEC.md).
+- `keithlyx/kirby_agents` is a **private repository** using canonical Kirby character names and procedurally generated pixel art built via `tools/`.
+- Keep all generated sprites cohesive with the `26×32` logical (`104×128` @ 4×) 9-frame pose strip and `32×32` logical (`128×128` @ 4×) portrait contracts.
+- To swap in personal sprite overrides without editing repo assets, use the local sprite pack loader documented in [docs/SPRITE_PACK_SPEC.md](docs/SPRITE_PACK_SPEC.md) (`~/.kirby-agents/packs/<pack-name>/`).
 
 ## Pull Request Checklist
 

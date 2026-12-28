@@ -26,7 +26,7 @@ const include = [
   "LICENSE",
 ];
 
-const archiveName = `dreamland-office-v${pkg.version}.tar.gz`;
+const archiveName = `kirby-agents-v${pkg.version}.tar.gz`;
 const archivePath = path.join(distDir, archiveName);
 
 execFileSync("tar", ["-czf", archivePath, ...include], { cwd: root, stdio: "inherit" });

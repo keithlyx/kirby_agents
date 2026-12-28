@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Procedural sprite-sheet & portrait generator for all 39 Dreamland Office cast members.
+"""Procedural sprite-sheet & portrait generator for all 39 canonical Kirby cast members.
 
 Outputs for each cast ID into `public/assets/cast/<id>/`:
   - portrait.png : 32x32 logical -> 128x128 RGBA PNG (4x NEAREST, transparent bg)
@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import shutil
 from dataclasses import dataclass
 from typing import Tuple
 from PIL import Image, ImageDraw
@@ -1891,10 +1892,10 @@ def render_portrait(spec: CastSpec) -> Grid:
 
 
 def build_contact_sheet(out_path: str) -> None:
-    """Create a labeled contact sheet of all 39 portraits for visual inspection."""
+    """Create a labeled contact sheet of all 39 canonical Kirby portraits."""
     cols = 8
     rows = (len(CAST_SPECS) + cols - 1) // cols
-    cell_w, cell_h = 148, 164
+    cell_w, cell_h = 156, 174
     canvas = Image.new("RGBA", (cols * cell_w + 16, rows * cell_h + 16), (255, 248, 242, 255))
     draw = ImageDraw.Draw(canvas)
 
@@ -1912,9 +1913,11 @@ def build_contact_sheet(out_path: str) -> None:
         )
         p_path = os.path.join(CAST_DIR, spec.id, "portrait.png")
         p_img = Image.open(p_path).convert("RGBA")
-        canvas.alpha_composite(p_img, (x0 + 10, y0 + 8))
-        label = f"{spec.slot:02d} {spec.id}"
-        draw.text((x0 + 12, y0 + 140), label, fill=(58, 40, 74, 255))
+        canvas.alpha_composite(p_img, (x0 + (cell_w - 128) // 2, y0 + 8))
+        name_label = f"{spec.slot:02d} {spec.name}"
+        slug_label = spec.id
+        draw.text((x0 + 10, y0 + 140), name_label, fill=(52, 34, 68, 255))
+        draw.text((x0 + 10, y0 + 154), slug_label, fill=(124, 102, 144, 255))
 
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     canvas.save(out_path, format="PNG")
@@ -1922,11 +1925,19 @@ def build_contact_sheet(out_path: str) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Generate all 39 Dreamland Office cast sprites.")
+    parser = argparse.ArgumentParser(description="Generate all 39 canonical Kirby cast sprites.")
     parser.add_argument("--contact-sheet", default="", help="Optional output path for 39-portrait contact sheet PNG")
     args = parser.parse_args()
 
-    print(f"Generating {len(CAST_SPECS)} Dreamland Office cast sprites (scale={SCALE}x)...")
+    # Remove stale non-canonical folders in CAST_DIR so only the 39 canonical slugs exist
+    valid_ids = {s.id for s in CAST_SPECS}
+    os.makedirs(CAST_DIR, exist_ok=True)
+    for entry in os.listdir(CAST_DIR):
+        full = os.path.join(CAST_DIR, entry)
+        if os.path.isdir(full) and entry not in valid_ids:
+            shutil.rmtree(full)
+
+    print(f"Generating {len(CAST_SPECS)} canonical Kirby cast sprites (scale={SCALE}x)...")
     for spec in CAST_SPECS:
         char_dir = os.path.join(CAST_DIR, spec.id)
         os.makedirs(char_dir, exist_ok=True)
@@ -1937,7 +1948,7 @@ def main() -> None:
         sheet = render_sheet(spec)
         s_path = sheet.save(os.path.join(char_dir, "sheet.png"), scale=SCALE)
 
-        print(f"  [{spec.slot:02d}] {spec.id:18s} -> portrait={os.path.basename(p_path)} (128x128), sheet={os.path.basename(s_path)} (936x128)")
+        print(f"  [{spec.slot:02d}] {spec.id:20s} ({spec.name:18s}) -> portrait={os.path.basename(p_path)} (128x128), sheet={os.path.basename(s_path)} (936x128)")
 
     if args.contact_sheet:
         build_contact_sheet(args.contact_sheet)

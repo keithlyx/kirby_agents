@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Procedural pixel-art engine for Dreamland Office.
+"""Procedural pixel-art engine for Waddle Dee Town (Kirby Agents).
 
 Renders crisp integer-grid sprites and environment tiles with zero anti-aliasing,
 a cohesive warm-plum 1px outline so pastel Dream Land palettes pop cleanly, and
@@ -15,7 +15,7 @@ TOOLS_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.dirname(TOOLS_DIR)
 ASSETS_DIR = os.path.join(REPO_ROOT, "public", "assets")
 CAST_DIR = os.path.join(ASSETS_DIR, "cast")
-ROOM_DIR = os.path.join(ASSETS_DIR, "room")
+TOWN_DIR = os.path.join(ASSETS_DIR, "town")
 
 SCALE = 4
 

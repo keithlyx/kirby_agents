@@ -1,10 +1,10 @@
 /**
- * Synthetic multi-agent swarm demo adapter for Dreamland Office.
+ * Synthetic multi-agent swarm demo adapter for Kirby Agents.
  *
  * Supports arbitrary agent counts (1, 8, 16, 24, 30, 35+), seeds realistic
  * mixed initial states (working, completed, failed, stalled) immediately on
  * load so every state badge/animation is visible, and runs a gentle interval
- * advancing agent lifecycles cleanly.
+ * advancing agent lifecycles cleanly around Waddle Dee Town Plaza.
  */
 
 export const DEMO_ROLES = Object.freeze([
@@ -40,39 +40,39 @@ export const DEMO_ROLES = Object.freeze([
   },
   {
     name: "Navigator",
-    task: "Tune L-pathfinding waypoints between desks, door, and lounge",
+    task: "Tune cobblestone trail waypoints between Craft Stalls, Star Meadow Pads, and Waddle Dee Café",
     lines: [
-      "Computing corridor waypoints around desks 1-8 and meadow cushions...",
-      "Eliminated sprite overlap for standby workers 9-30.",
-      "Smoothed delivery walk path to Star Puff coordinator desk.",
+      "Computing plaza trail waypoints around Craft Stalls 1-8 and Star Meadow Pads...",
+      "Eliminated sprite overlap for standby workers 9-30 across Green Greens.",
+      "Smoothed delivery walk path to Kirby's Warp Star Pavilion.",
     ],
-    final: "Navigation graph verified with zero coordinate collisions.",
+    final: "Waddle Dee Town Plaza navigation graph verified with zero coordinate collisions.",
   },
   {
     name: "Animator",
-    task: "Choreograph 9-frame sprite poses, typing cadence, and celebratory hops",
+    task: "Choreograph 9-frame sprite poses, crafting cadence, and celebratory hops",
     lines: [
-      "Syncing sit_work_a / sit_work_b typing rhythm to live SSE output...",
-      "Added joyful celebrate_hop bounce on task handoff.",
+      "Syncing sit_work_a / sit_work_b crafting rhythm to live SSE output...",
+      "Added joyful celebrate_hop bounce on Warp Star Pavilion handoff.",
       "Tuned reduced-motion fallback for prefers-reduced-motion users.",
     ],
     final: "Animation state machine running under 2.4ms/frame at 60Hz.",
   },
   {
     name: "Illustrator",
-    task: "Generate 31 clean-room Dream Land pixel sprites and meadow backdrop",
+    task: "Generate 39 canonical Kirby pixel sprites and Waddle Dee Town Plaza scenery",
     lines: [
-      "Rendering 24 distinct character silhouettes with 1px autoline...",
-      "Applied 6 canonical Spray Paint LUT palettes for slots 25-30.",
-      "Baked offscreen pastel hills, star lamps, and cloud cushions.",
+      "Rendering 24 distinct Kirby characters with 1px autoline...",
+      "Applied 6 canonical Kirby color palettes for slots 25-30 plus 8 Spray Paint overflows.",
+      "Painted sunlit Green Greens hills, Craft Stalls, Waddle Dee Café, and Warp Star Pavilion.",
     ],
-    final: "All 39 cast sprites + room tiles passed pixel-integrity QA.",
+    final: "All 39 cast sprites + Waddle Dee Town tiles passed pixel-integrity QA.",
   },
   {
     name: "Architect",
     task: "Finalize deterministic 30-permutation cast allocation contract",
     lines: [
-      "Enforcing Tiers 1-3 silhouettes before Tier 4 Spray Paint variants...",
+      "Enforcing Tiers 1-3 Kirby cast before Tier 4 Spray Paint Kirby variants...",
       "Verified sticky assignment survives SSE reconnects and recalls.",
       "Documented overflow #31+ numeric badge guarantee.",
     ],
@@ -110,9 +110,9 @@ export const DEMO_ROLES = Object.freeze([
   },
   {
     name: "Stylist",
-    task: "Polish pastel Dreamland CSS tokens, cloud bubbles, and roster badges",
+    task: "Polish Green Greens sky-meadow CSS tokens, cloud bubbles, and roster badges",
     lines: [
-      "Refining warm rose, sky-mint, and butter-gold theme tokens...",
+      "Refining Kirby rose, meadow-green, and Warp Star gold theme tokens...",
       "Tuning two-pass cloud speech bubble wrapping for long snippets.",
       "Checked zero horizontal overflow at 360px narrow sidebar width.",
     ],
@@ -120,13 +120,13 @@ export const DEMO_ROLES = Object.freeze([
   },
   {
     name: "Layout",
-    task: "Balance split stage canvas, agent roster, and collapsible output drawer",
+    task: "Balance Waddle Dee Town stage canvas, agent roster, and collapsible output drawer",
     lines: [
       "Testing 1440x930 desktop and 460x900 Codex sidebar viewports...",
-      "Verified every deskless standby agent is 1-click reachable.",
+      "Verified every Star Meadow Pad agent is 1-click reachable in the roster.",
       "Locked canvas aspect scaling without blurry pixel interpolation.",
     ],
-    final: "Responsive stage + roster layout verified across all viewports.",
+    final: "Responsive plaza + roster layout verified across all viewports.",
   },
   {
     name: "Integrator",
@@ -152,7 +152,7 @@ export const DEMO_ROLES = Object.freeze([
     name: "Copy Editor",
     task: "Refine UI empty states, status labels, and README quickstart copy",
     lines: [
-      "Tightening coordinator callouts and replay bar tooltips...",
+      "Tightening Kirby Warp Star Pavilion callouts and replay bar tooltips...",
       "Clarified --demo, --agents, and --pack CLI flag documentation.",
       "Checked MIT attribution to upstream frankshane/pixel-office.",
     ],
@@ -183,7 +183,7 @@ export const DEMO_ROLES = Object.freeze([
     task: "Benchmark Canvas 2D draw time and keyed roster DOM reconciliation",
     lines: [
       "Measuring frame budget with 30 concurrent animated workers...",
-      "Confirmed offscreen backdrop cache eliminates per-frame tile redraws.",
+      "Confirmed offscreen Waddle Dee Town backdrop cache eliminates per-frame redraws.",
       "Verified history ring buffer caps RAM under long output bursts.",
     ],
     final: "Performance budget met: 2.1ms average frame time at 30 agents.",
@@ -196,7 +196,7 @@ export const DEMO_ROLES = Object.freeze([
       "Verified clean RGBA alpha channel on every portrait and sheet.",
       "Computed perceptual hash distance across slots 01-24.",
     ],
-    final: "All 30 primary sprites + 8 overflow palettes passed QA.",
+    final: "All 30 primary sprites + 8 overflow Spray Paint Kirbys passed QA.",
   },
   {
     name: "Packager",
@@ -204,7 +204,7 @@ export const DEMO_ROLES = Object.freeze([
     lines: [
       "Checking .codex-plugin/plugin.json and .mcp.json wiring...",
       "Testing install.sh and install.ps1 dry-run verification paths.",
-      "Generated SHA-256 release checksums.",
+      "Generated SHA-256 release checksums for kirby-agents archive.",
     ],
     final: "Installers and plugin metadata verified cleanly.",
   },
@@ -243,7 +243,7 @@ export const DEMO_ROLES = Object.freeze([
     task: "Update ARCHITECTURE.md, SPRITE_PACK_SPEC.md, and TESTING.md guides",
     lines: [
       "Syncing API endpoint tables with server/server.mjs...",
-      "Documented local ~/.dreamland-office/packs/<name>/pack.json format.",
+      "Documented local ~/.kirby-agents/packs/<name>/pack.json format.",
       "Added troubleshooting tips for Codex session discovery.",
     ],
     final: "Technical docs updated to match implementation 1:1.",
@@ -272,7 +272,7 @@ export const DEMO_ROLES = Object.freeze([
     name: "QA Lead",
     task: "Coordinate 1, 8, 16, 24, and 30-agent visual verification runs",
     lines: [
-      "Checking desk promotion when active worker finishes and rests...",
+      "Checking Craft Stall promotion when an active worker finishes and rests at Waddle Dee Café...",
       "Verified overflow badges #31+ render legibly on canvas and roster.",
       "Inspecting desktop + narrow sidebar screenshots for clipping.",
     ],
@@ -284,7 +284,7 @@ export const DEMO_ROLES = Object.freeze([
     lines: [
       "Checking snapshot agent character metadata fields...",
       "Verified /api/replay pause/resume/speed payloads and error codes.",
-      "Confirmed catalog exposes coordinator, 30 primary, and 8 overflow.",
+      "Confirmed catalog exposes Kirby coordinator, 30 primary, and 8 overflow.",
     ],
     final: "All REST API response schemas verified and stable.",
   },
@@ -299,14 +299,14 @@ export const DEMO_ROLES = Object.freeze([
     final: "Local-only session metrics verified with zero outbound traffic.",
   },
   {
-    name: "Coordinator Aid",
-    task: "Assist Star Puff with deliverable intake and standby seat promotion",
+    name: "Pavilion Aid",
+    task: "Assist Kirby with deliverable intake and Craft Stall promotion",
     lines: [
-      "Queuing completed scrolls for celebratory handoff at main desk...",
-      "Promoting next waiting meadow worker into vacated Desk #3.",
-      "Updating coordinator summary banner for latest completed batch.",
+      "Queuing completed star scrolls for celebratory handoff at Kirby's Warp Star Pavilion...",
+      "Promoting next waiting Star Meadow Pad worker into open Craft Stall #3.",
+      "Updating Kirby's pavilion banner for latest completed batch.",
     ],
-    final: "Handoff queue balanced and standby promotions running smoothly.",
+    final: "Handoff queue balanced and Craft Stall promotions running smoothly.",
   },
 ]);
 
@@ -321,7 +321,7 @@ function roleForIndex(index) {
     lines: [
       `Processing shard #${num} workspace slice...`,
       `Validating deterministic outputs for worker #${num}...`,
-      `Syncing shard #${num} results with Star Puff coordinator...`,
+      `Syncing shard #${num} results with Kirby at the Warp Star Pavilion...`,
     ],
     final: `Shard #${num} completed and verified cleanly.`,
   };
@@ -378,7 +378,7 @@ export function createDemoSwarmAdapter({
   function seedInitialAgents() {
     store.resetSession({
       sessionId: `demo-swarm-${count}`,
-      sessionLabel: `Dreamland Demo · ${count} agent${count === 1 ? "" : "s"}`,
+      sessionLabel: `Waddle Dee Town Demo · ${count} agent${count === 1 ? "" : "s"}`,
       sessionActive: true,
       demo: true,
       replay: null,

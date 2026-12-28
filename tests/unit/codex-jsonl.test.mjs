@@ -20,7 +20,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURES_DIR = path.resolve(__dirname, "..", "fixtures", "codex-sessions");
 
 test("readSessionMeta parses 256KB header lines and enforces rec.type === session_meta", () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "dreamland-meta-test-"));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "kirby-agents-meta-test-"));
   try {
     // 180KB base_instructions header (> 64KB, < 256KB)
     const bigHeaderFile = path.join(tmpDir, "rollout-2026-12-28T12-00-00-99999999-9999-4999-8999-999999999999.jsonl");
@@ -66,7 +66,7 @@ test("readableTask filters encrypted gAAAA... tokens and shortAgentId uses tail-
 
 test("codex-jsonl parses subagent id vs parent session_id, bornAt filter, encrypted hints, and multi-session switching", () => {
   // Copy fixtures into temp dir with explicit deterministic mtimes so Root 2 is newest
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "dreamland-codex-test-"));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "kirby-agents-codex-test-"));
   try {
     const destDay = path.join(tmpDir, "2026", "12", "28");
     fs.mkdirSync(destDay, { recursive: true });
@@ -82,7 +82,7 @@ test("codex-jsonl parses subagent id vs parent session_id, bornAt filter, encryp
     const store = createSessionStore({ outputThrottleMs: 0 });
     const adapter = createCodexJsonlAdapter({ store, sessionsDir: tmpDir });
 
-    // Initial poll auto-selects newest root session (Root 2: dreamland-beta)
+    // Initial poll auto-selects newest root session (Root 2: kirby-beta)
     adapter.poll();
     assert.equal(adapter.getCurrentSessionId(), "44444444-4444-4444-8444-444444444444");
 
@@ -100,7 +100,7 @@ test("codex-jsonl parses subagent id vs parent session_id, bornAt filter, encryp
     assert.equal(betaAgent.task, "Assemble release bundle for beta");
     assert.deepEqual(betaAgent.history, ["Packaging beta build artifacts..."]);
 
-    // Switch to Root 1 (dreamland-alpha)
+    // Switch to Root 1 (kirby-alpha)
     const switchRes = adapter.selectRootSession("11111111-1111-4111-8111-111111111111");
     assert.equal(switchRes.ok, true);
     assert.equal(adapter.getCurrentSessionId(), "11111111-1111-4111-8111-111111111111");
@@ -182,6 +182,7 @@ test("demo-swarm adapter seeds mixed states and scales cleanly from 1 to 35 agen
     const snap = store.getSnapshot();
     assert.equal(snap.agents.length, count);
     assert.equal(snap.demo, true);
+    assert.match(snap.sessionLabel, /^Waddle Dee Town Demo/);
 
     const states = new Set(snap.agents.map(a => a.state));
     assert.ok(states.has("working"));
@@ -189,8 +190,12 @@ test("demo-swarm adapter seeds mixed states and scales cleanly from 1 to 35 agen
     if (count >= 6) assert.ok(states.has("failed"));
     if (count >= 8) assert.ok(states.has("stalled"));
     if (count >= 35) {
+      assert.equal(snap.agents[0].character.displayName, "Bandana Waddle Dee");
+      assert.equal(snap.agents[24].character.displayName, "Keeby (Yellow Kirby)");
+      assert.equal(snap.agents[29].character.displayName, "Shadow Kirby");
       assert.equal(snap.agents[30].character.badge, "#31");
-      assert.equal(snap.agents[30].character.id, "puff-snow");
+      assert.equal(snap.agents[30].character.id, "kirby-snow");
+      assert.equal(snap.agents[30].character.displayName, "Snow Kirby");
     }
 
     demo.step();
@@ -212,13 +217,16 @@ test("HTTP server exposes REST endpoints, security headers, and session switchin
     assert.equal(stateRes.status, 200);
     assert.match(stateRes.headers.get("content-security-policy") || "", /default-src 'self'/);
     const stateJson = await stateRes.json();
-    assert.equal(stateJson.coordinator.id, "star-puff");
+    assert.equal(stateJson.coordinator.id, "kirby");
+    assert.equal(stateJson.coordinator.displayName, "Kirby");
 
     const castRes = await fetch(`${instance.url}/api/cast`);
     assert.equal(castRes.status, 200);
     const castJson = await castRes.json();
     assert.equal(castJson.totalPrimary, 30);
     assert.equal(castJson.totalOverflow, 8);
+    assert.equal(castJson.coordinator.displayName, "Kirby");
+    assert.equal(castJson.primary[0].displayName, "Bandana Waddle Dee");
 
     const sessionsRes = await fetch(`${instance.url}/api/sessions`);
     assert.equal(sessionsRes.status, 200);
@@ -241,17 +249,17 @@ test("HTTP server exposes REST endpoints, security headers, and session switchin
 });
 
 test("HTTP server streams SSE snapshot, serves validated pack PNGs, and handles /api/replay", async () => {
-  const tmpPack = fs.mkdtempSync(path.join(os.tmpdir(), "dreamland-srv-pack-"));
+  const tmpPack = fs.mkdtempSync(path.join(os.tmpdir(), "kirby-agents-srv-pack-"));
   const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-  const spriteDir = path.join(tmpPack, "cast", "spear-scout");
+  const spriteDir = path.join(tmpPack, "cast", "bandana-waddle-dee");
   fs.mkdirSync(spriteDir, { recursive: true });
   fs.writeFileSync(path.join(spriteDir, "portrait.png"), pngBytes);
   fs.writeFileSync(path.join(tmpPack, "pack.json"), JSON.stringify({
     name: "Server Test Pack",
     overrides: {
-      "spear-scout": {
-        displayName: "Pack Scout",
-        portrait: "cast/spear-scout/portrait.png",
+      "bandana-waddle-dee": {
+        displayName: "Pack Bandana Dee",
+        portrait: "cast/bandana-waddle-dee/portrait.png",
       },
     },
   }));
@@ -274,7 +282,7 @@ test("HTTP server streams SSE snapshot, serves validated pack PNGs, and handles 
 
   try {
     // Valid pack PNG is served
-    const assetRes = await fetch(`${instance.url}/api/pack-asset/cast/spear-scout/portrait.png`);
+    const assetRes = await fetch(`${instance.url}/api/pack-asset/cast/bandana-waddle-dee/portrait.png`);
     assert.equal(assetRes.status, 200);
     assert.equal(assetRes.headers.get("content-type"), "image/png");
     const assetBuf = Buffer.from(await assetRes.arrayBuffer());
@@ -320,7 +328,8 @@ test("HTTP server streams SSE snapshot, serves validated pack PNGs, and handles 
     assert.match(firstChunk, /^data: /);
     const payload = JSON.parse(firstChunk.split("\n")[0].slice(6));
     assert.equal(payload.type, "snapshot");
-    assert.equal(payload.coordinator.id, "star-puff");
+    assert.equal(payload.coordinator.id, "kirby");
+    assert.equal(payload.coordinator.displayName, "Kirby");
     ctrl.abort();
   } finally {
     await instance.close();

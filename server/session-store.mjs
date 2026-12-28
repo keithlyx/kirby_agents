@@ -1,6 +1,6 @@
 /**
  * Canonical session state store + SSE event bus + stall watchdog
- * for Dreamland Office.
+ * for Kirby Agents.
  *
  * Zero runtime dependencies. All adapters (Codex JSONL, Demo Swarm, Replay)
  * mutate state through this store so SSE clients and REST endpoints always

@@ -1,37 +1,42 @@
-/* Dreamland Office — Warm Pastel Theme, Accessible Contrast (>= 4.5:1),
-   Zero Horizontal Overflow across Desktop (1440x930) & Narrow Sidebar (380px / 460px) */
+/* Kirby Agents — Waddle Dee Town Sunny Pastel Sky-to-Meadow Theme,
+   Accessible Contrast (>= 4.5:1), Tight 16:9 Stage Framing,
+   Zero Horizontal Overflow across Desktop (1440x930) & Narrow Sidebar (460px / 380px) */
 
 :root {
-  --bg-cream: #FDF8F2;
-  --bg-panel: #FFFBF6;
+  --bg-cream: #F6FBF7;
+  --bg-sky-top: #E6F6FF;
+  --bg-meadow-btm: #EAF7E5;
+  --bg-panel: #FFFCF8;
   --bg-card: #FFFFFF;
-  --bg-soft-rose: #FCECF4;
-  --bg-soft-mint: #E8F8F1;
-  --bg-soft-gold: #FFF5D8;
-  --bg-soft-lav: #F3ECFC;
+  --bg-soft-rose: #FDEBF3;
+  --bg-soft-mint: #E4F8EC;
+  --bg-soft-gold: #FFF5D4;
+  --bg-soft-sky: #E7F5FF;
 
-  --ink-plum: #2B1F3A;
-  --ink-muted: #5A496D;
-  --ink-subtle: #66547A;
+  --ink-plum: #291D38;
+  --ink-muted: #524264;
+  --ink-subtle: #615075;
 
-  --rose: #E85D9A;
-  --rose-strong: #B8256A;
-  --mint: #28A979;
-  --mint-strong: #146346;
-  --gold: #F5B731;
-  --gold-strong: #7A4B00;
-  --amber-strong: #7E3F00;
-  --sky-strong: #1D4E80;
-  --crimson-strong: #941C26;
+  --rose: #EC5C9B;
+  --rose-strong: #B42265;
+  --mint: #2BA874;
+  --mint-strong: #136143;
+  --gold: #F5B82E;
+  --gold-strong: #764800;
+  --amber-strong: #7A3D00;
+  --sky-strong: #1A4C7D;
+  --crimson-strong: #921B25;
 
-  --border-soft: #E8D9E6;
-  --border-strong: #C9B2CE;
-  --focus-ring: #B8256A;
+  --border-soft: #DCE8DD;
+  --border-warm: #E9D9E4;
+  --border-strong: #BFC4CF;
+  --focus-ring: #B42265;
 
-  --shadow-sm: 0 2px 6px rgba(43, 31, 58, 0.07);
-  --shadow-md: 0 8px 24px rgba(43, 31, 58, 0.14);
+  --shadow-sm: 0 2px 8px rgba(41, 29, 56, 0.08);
+  --shadow-stage: 0 8px 24px rgba(41, 56, 46, 0.13);
+  --shadow-md: 0 10px 28px rgba(41, 29, 56, 0.16);
   --radius-sm: 8px;
-  --radius-md: 12px;
+  --radius-md: 14px;
   --radius-pill: 999px;
 }
 
@@ -95,8 +100,8 @@ select:focus-visible,
   flex-wrap: wrap;
   gap: 8px 12px;
   padding: 8px 14px;
-  background: linear-gradient(180deg, #FFF5FA 0%, #FDF2F8 100%);
-  border-bottom: 2px solid var(--border-soft);
+  background: linear-gradient(90deg, #FFF2F8 0%, #FFFBF0 52%, #EDF9F0 100%);
+  border-bottom: 2px solid var(--border-warm);
   box-shadow: var(--shadow-sm);
   min-width: 0;
   z-index: 4;
@@ -119,10 +124,10 @@ select:focus-visible,
   align-items: center;
   justify-content: center;
   font-size: 18px;
-  background: linear-gradient(135deg, #FF9EC4 0%, #F5B731 100%);
+  background: linear-gradient(135deg, #FF99C8 0%, #FFD24C 100%);
   color: var(--ink-plum);
   border: 2px solid #C84B84;
-  box-shadow: 0 2px 0 rgba(184, 37, 106, 0.28);
+  box-shadow: 0 2px 0 rgba(180, 34, 101, 0.28);
 }
 
 .brand-titles {
@@ -205,7 +210,7 @@ select:focus-visible,
 
 .btn-replay:hover,
 .btn-primary:hover {
-  background: #9B1E58;
+  background: #981B54;
 }
 
 .btn-replay[aria-pressed="true"] {
@@ -271,22 +276,28 @@ select:focus-visible,
   min-height: 0;
   display: flex;
   flex-direction: column;
-  background: radial-gradient(circle at top left, #FFF7FB 0%, var(--bg-cream) 65%);
-  padding: 10px 12px 6px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: linear-gradient(180deg, var(--bg-sky-top) 0%, #F4FBE9 54%, var(--bg-meadow-btm) 100%);
+  padding: 12px 14px 10px;
 }
 
+/* Tightly hugs the 16:9 outdoor Waddle Dee Town canvas without dead vertical letterbox bars */
 .stage-wrap {
   position: relative;
-  flex: 1 1 auto;
+  flex: 0 1 auto;
+  width: min(100%, calc((100vh - 108px) * 16 / 9));
+  aspect-ratio: 16 / 9;
   min-height: 0;
   min-width: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #F6ECE3;
-  border: 2px solid var(--border-soft);
+  background: linear-gradient(180deg, #9ADFFF 0%, #C6EEFF 26%, #95D77A 27%, #6EBE5E 100%);
+  border: 2.5px solid #B7D7B8;
   border-radius: var(--radius-md);
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--shadow-stage);
   overflow: hidden;
 }
 
@@ -307,7 +318,7 @@ select:focus-visible,
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(43, 31, 58, 0.36);
+  background: rgba(41, 29, 56, 0.34);
   padding: 16px;
   pointer-events: none;
 }
@@ -353,11 +364,12 @@ select:focus-visible,
 
 .stage-footer {
   flex: 0 0 auto;
+  width: min(100%, calc((100vh - 108px) * 16 / 9));
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 6px 4px 2px;
+  padding: 2px 4px 0;
   font-size: 12px;
   color: var(--ink-muted);
   min-width: 0;
@@ -366,6 +378,10 @@ select:focus-visible,
 .coordinator-chip {
   font-weight: 700;
   color: var(--rose-strong);
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid var(--border-warm);
+  border-radius: var(--radius-pill);
+  padding: 1px 9px;
   white-space: nowrap;
 }
 
@@ -385,7 +401,7 @@ select:focus-visible,
 .roster-header {
   flex: 0 0 auto;
   padding: 12px 12px 10px;
-  background: linear-gradient(180deg, #FFF7FB 0%, #FFFBF6 100%);
+  background: linear-gradient(180deg, #F6FCFF 0%, #FFFCF8 100%);
   border-bottom: 1.5px solid var(--border-soft);
   display: flex;
   flex-direction: column;
@@ -411,7 +427,8 @@ select:focus-visible,
   font-size: 12px;
   font-weight: 700;
   color: var(--ink-muted);
-  background: var(--bg-soft-lav);
+  background: var(--bg-soft-sky);
+  border: 1px solid #C5DFEE;
   padding: 2px 8px;
   border-radius: var(--radius-pill);
 }
@@ -507,7 +524,7 @@ select:focus-visible,
   gap: 10px;
   align-items: center;
   cursor: pointer;
-  box-shadow: 0 1px 3px rgba(43, 31, 58, 0.05);
+  box-shadow: 0 1px 3px rgba(41, 29, 56, 0.05);
   transition: border-color 0.14s ease, background-color 0.14s ease, transform 0.12s ease;
 }
 
@@ -520,7 +537,7 @@ select:focus-visible,
 .roster-row.selected {
   border-color: var(--rose-strong);
   background: var(--bg-soft-rose);
-  box-shadow: 0 0 0 2px rgba(232, 93, 154, 0.22);
+  box-shadow: 0 0 0 2px rgba(236, 92, 155, 0.22);
 }
 
 .roster-portrait {
@@ -577,7 +594,7 @@ select:focus-visible,
   font-weight: 700;
   background: #F4E8FF;
   border: 1px solid #C7A6EB;
-  color: #532568;
+  color: #512266;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -655,7 +672,7 @@ select:focus-visible,
   max-width: 100%;
   background: var(--bg-panel);
   border-left: 2.5px solid var(--rose);
-  box-shadow: -8px 0 28px rgba(43, 31, 58, 0.2);
+  box-shadow: -8px 0 28px rgba(41, 29, 56, 0.2);
   display: flex;
   flex-direction: column;
   z-index: 20;
@@ -668,7 +685,7 @@ select:focus-visible,
   gap: 10px;
   padding: 12px 14px;
   background: linear-gradient(180deg, #FFF3F9 0%, #FCEBF4 100%);
-  border-bottom: 2px solid var(--border-soft);
+  border-bottom: 2px solid var(--border-warm);
   min-width: 0;
 }
 
@@ -881,6 +898,8 @@ select:focus-visible,
 
   .stage-panel {
     flex: 0 0 auto;
+    justify-content: flex-start;
+    gap: 4px;
     padding: 6px 8px 4px;
   }
 
@@ -892,8 +911,9 @@ select:focus-visible,
   }
 
   .stage-footer {
+    width: 100%;
     font-size: 11px;
-    padding: 4px 2px 2px;
+    padding: 2px 2px 0;
   }
 
   .stage-footer > span:first-child {

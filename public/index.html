@@ -3,15 +3,15 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Dreamland Office — Multi-Agent Pixel Control Room</title>
-  <link rel="stylesheet" href="/css/dreamland.css">
+  <title>Kirby Agents — Waddle Dee Town Multi-Agent Stage</title>
+  <link rel="stylesheet" href="/css/kirby-agents.css">
 </head>
 <body>
   <header id="topbar" class="topbar">
     <div class="topbar-brand">
       <span class="brand-emblem" aria-hidden="true">★</span>
       <div class="brand-titles">
-        <h1>Dreamland Office</h1>
+        <h1>Kirby Agents</h1>
         <span id="session-label" class="session-label" title="Active session">Connecting…</span>
       </div>
     </div>
@@ -46,36 +46,36 @@
   </header>
 
   <div class="workspace">
-    <main id="stage-panel" class="stage-panel" aria-label="Dreamland Office live stage">
+    <main id="stage-panel" class="stage-panel" aria-label="Kirby Agents Waddle Dee Town live stage">
       <div id="stage-wrap" class="stage-wrap">
-        <canvas id="office-canvas" width="1280" height="720" aria-label="Dreamland Office live pixel-art agent stage"></canvas>
+        <canvas id="office-canvas" width="1280" height="720" aria-label="Kirby Agents Waddle Dee Town pixel-art stage"></canvas>
 
         <div id="idle-hint" class="stage-overlay hidden" role="status">
           <div class="overlay-card">
-            <h2>Waiting for Dreamland Agents…</h2>
-            <p>Start a multi-agent task in Codex to watch subagents enter the meadow office, or launch a preview with <code>npm run demo:16</code>.</p>
+            <h2>Waiting for Kirby Agents…</h2>
+            <p>Start a multi-agent task in Codex to watch Star Allies arrive in Waddle Dee Town, or launch a preview with <code>npm run demo:16</code>.</p>
           </div>
         </div>
 
         <div id="offline-hint" class="stage-overlay hidden" role="alert">
           <div class="overlay-card">
             <h2>Bridge Disconnected</h2>
-            <p>Could not reach the local Dreamland Office bridge. Make sure <code>node server/server.mjs</code> is running, then reconnect.</p>
+            <p>Could not reach the local Kirby Agents bridge. Make sure <code>node server/server.mjs</code> is running, then reconnect.</p>
             <button id="reload-btn" type="button" class="btn-primary">Reconnect</button>
           </div>
         </div>
       </div>
 
       <footer class="stage-footer">
-        <span>Click any character on stage or in the roster to inspect tasks &amp; live output</span>
-        <span id="coordinator-chip" class="coordinator-chip">Coordinator: Star Puff</span>
+        <span>Click any character in Waddle Dee Town or the roster to inspect tasks &amp; live output</span>
+        <span id="coordinator-chip" class="coordinator-chip">Coordinator: Kirby</span>
       </footer>
     </main>
 
     <section id="roster-panel" class="roster-panel" aria-labelledby="roster-heading">
       <div class="roster-header">
         <div class="roster-title-row">
-          <h2 id="roster-heading">Agent Roster</h2>
+          <h2 id="roster-heading">Star Ally Roster</h2>
           <span id="roster-summary" class="roster-summary">0 / 0</span>
         </div>
 
@@ -85,7 +85,7 @@
             id="roster-search"
             class="roster-search"
             type="search"
-            placeholder="Search agent, character, or task…"
+            placeholder="Search agent, Kirby character, or task…"
             autocomplete="off"
           >
         </div>

@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-"""Automated visual & structural QA verifier for Dreamland Office pixel art.
+"""Automated visual & structural QA verifier for Waddle Dee Town (Kirby Agents) pixel art.
 
 Checks:
-  1. All 39 cast directories exist with portrait.png (128x128 RGBA) & sheet.png (936x128 RGBA).
-  2. All 17 room assets exist in RGBA mode with non-zero opaque pixels.
+  1. All 39 canonical Kirby cast directories exist (and no stale non-canonical folders remain)
+     with portrait.png (128x128 RGBA) & sheet.png (936x128 RGBA).
+  2. All 18 outdoor Waddle Dee Town / Green Greens assets exist in `public/assets/town/`
+     in RGBA mode with exact expected pixel dimensions (including sky_hills_backdrop.png
+     at 1280x184) and non-zero opaque pixels.
   3. Clean transparent background on every cast portrait & sheet:
      - All 4 corners transparent (alpha == 0).
      - Opaque pixel ratio strictly within [0.15, 0.85].
@@ -26,7 +29,7 @@ import sys
 from typing import Dict, List, Tuple
 from PIL import Image
 
-from pixel_art import CAST_DIR, ROOM_DIR, SCALE
+from pixel_art import CAST_DIR, SCALE, TOWN_DIR
 from cast_specs import CAST_SPECS, FRAME_NAMES
 
 EXPECTED_PORTRAIT_SIZE = (128, 128)
@@ -34,25 +37,26 @@ EXPECTED_SHEET_SIZE = (936, 128)
 FRAME_W_PX = 104
 FRAME_H_PX = 128
 
-EXPECTED_ROOM_FILES: Tuple[str, ...] = (
-    "floor_tile.png",
-    "wall_tile.png",
-    "window_hills.png",
-    "star_lamp.png",
-    "desk_pink.png",
-    "desk_mint.png",
-    "chair_cloud.png",
-    "boss_desk_star.png",
-    "boss_chair.png",
-    "cushion_meadow.png",
-    "cloud_pad.png",
-    "lounge_rug.png",
-    "bookshelf_pastel.png",
-    "potted_starplant.png",
-    "coffee_bar.png",
-    "trash_bin.png",
-    "banner_dreamland.png",
-)
+EXPECTED_TOWN_ASSETS: Dict[str, Tuple[int, int]] = {
+    "sky_hills_backdrop.png": (1280, 184),
+    "grass_tile.png": (128, 128),
+    "plaza_tile.png": (128, 128),
+    "stall_pink.png": (224, 152),
+    "stall_mint.png": (224, 152),
+    "stump_stool.png": (96, 112),
+    "kirby_pavilion.png": (352, 184),
+    "kirby_cushion.png": (120, 144),
+    "star_pad.png": (152, 104),
+    "cafe_cart.png": (256, 184),
+    "picnic_plaza.png": (384, 224),
+    "picnic_blanket.png": (112, 72),
+    "whispy_tree.png": (176, 248),
+    "star_lantern_post.png": (96, 176),
+    "town_signpost.png": (112, 136),
+    "flower_bush.png": (96, 112),
+    "star_barrel.png": (80, 96),
+    "festive_banner.png": (320, 88),
+}
 
 
 def opaque_ratio(img: Image.Image) -> float:
@@ -100,7 +104,19 @@ def main() -> int:
     primary_thumbs: Dict[str, Image.Image] = {}
     all_thumbs: Dict[str, Image.Image] = {}
 
-    # 1. Verify all 39 cast sprites
+    # 0. Check no stale cast directories exist
+    expected_cast_ids = {s.id for s in CAST_SPECS}
+    if os.path.isdir(CAST_DIR):
+        actual_cast_dirs = {
+            e for e in os.listdir(CAST_DIR) if os.path.isdir(os.path.join(CAST_DIR, e))
+        }
+        stale = sorted(actual_cast_dirs - expected_cast_ids)
+        if stale:
+            errors.append(f"[cast] found stale non-canonical directories: {', '.join(stale)}")
+    else:
+        errors.append(f"[cast] directory missing: {CAST_DIR}")
+
+    # 1. Verify all 39 canonical Kirby cast sprites
     for spec in CAST_SPECS:
         cdir = os.path.join(CAST_DIR, spec.id)
         p_path = os.path.join(cdir, "portrait.png")
@@ -167,18 +183,20 @@ def main() -> int:
             if diff < 32:
                 errors.append(f"[{spec.id}] pose diff too small for {label}: {diff} px")
 
-    # 2. Verify all 17 room assets
-    for fname in EXPECTED_ROOM_FILES:
-        r_path = os.path.join(ROOM_DIR, fname)
-        if not os.path.isfile(r_path):
-            errors.append(f"[room] missing {fname}")
+    # 2. Verify all 18 outdoor Waddle Dee Town assets
+    for fname, expected_size in EXPECTED_TOWN_ASSETS.items():
+        t_path = os.path.join(TOWN_DIR, fname)
+        if not os.path.isfile(t_path):
+            errors.append(f"[town] missing {fname}")
             continue
-        r_img = Image.open(r_path)
-        if r_img.mode != "RGBA":
-            errors.append(f"[room/{fname}] mode={r_img.mode}, expected RGBA")
-        rr = opaque_ratio(r_img)
-        if rr <= 0.05:
-            errors.append(f"[room/{fname}] nearly empty (opaque ratio={rr:.3f})")
+        t_img = Image.open(t_path)
+        if t_img.mode != "RGBA":
+            errors.append(f"[town/{fname}] mode={t_img.mode}, expected RGBA")
+        if t_img.size != expected_size:
+            errors.append(f"[town/{fname}] size={t_img.size}, expected {expected_size}")
+        tr = opaque_ratio(t_img)
+        if tr <= 0.05:
+            errors.append(f"[town/{fname}] nearly empty (opaque ratio={tr:.3f})")
 
     # 3. Perceptual uniqueness check across all 30 primary worker portraits (01-30)
     min_pair_dist = float("inf")
@@ -216,7 +234,7 @@ def main() -> int:
             print(f"  - {e}")
         return 1
 
-    print(f"PASS: Verified {len(CAST_SPECS)} cast sprites (portraits 128x128 + 9-frame sheets 936x128) & {len(EXPECTED_ROOM_FILES)} room assets.")
+    print(f"PASS: Verified {len(CAST_SPECS)} canonical Kirby cast sprites (portraits 128x128 + 9-frame sheets 936x128) & {len(EXPECTED_TOWN_ASSETS)} outdoor town assets.")
     print(f"  Closest primary worker pair (01-30): {min_pair[0]} vs {min_pair[1]} (16x16 RGBA L1 = {min_pair_dist:.2f})")
     print(f"  Closest overall pair (00-38):        {min_all_pair[0]} vs {min_all_pair[1]} (16x16 RGBA L1 = {min_all_dist:.2f})")
     return 0

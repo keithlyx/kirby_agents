@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Declarative specifications for all 39 built-in Dreamland Office sprites.
+"""Declarative specifications for all 39 canonical Kirby cast sprites.
 
 Slots:
-  00      Coordinator: star-puff
-  01-08   Tier 1 — Core Silhouette Icons
+  00      Coordinator: kirby (Kirby)
+  01-08   Tier 1 — Core Dream Land Icons
   09-16   Tier 2 — All-Stars & Distinct Headgear
   17-24   Tier 3 — Extended Dream Land Cast
-  25-30   Tier 4 — Canonical Spray Paint Variants (Star Puff rig + unique pins)
-  31-38   Extended Overflow — 8 Additional Spray Paint Palettes
+  25-30   Tier 4 — Canonical Spray Paint Kirbys
+  31-38   Extended Overflow — 8 Additional Spray Paint Kirbys
 """
 from __future__ import annotations
 
@@ -101,8 +101,8 @@ def _build_cast_specs() -> List[CastSpec]:
     s = hex_rgb("#D93B6E")
     specs.append(CastSpec(
         slot=0,
-        id="star-puff",
-        name="Star Puff",
+        id="kirby",
+        name="Kirby",
         tier="coordinator",
         archetype="star_puff",
         body=b, body_hi=bhi, body_sh=bsh,
@@ -117,12 +117,12 @@ def _build_cast_specs() -> List[CastSpec]:
     ))
 
     # ----------------------------------------------------------------- 01-08 Tier 1
-    # 01 spear-scout (Bandana Waddle Dee)
+    # 01 bandana-waddle-dee (Bandana Waddle Dee)
     b, bhi, bsh = triad("#F5A462", hi_amt=0.36, sh_fac=0.78)
     s = hex_rgb("#E8862E")
     a1, _, a1s = triad("#2D6CDF", hi_amt=0.25, sh_fac=0.72)
     specs.append(CastSpec(
-        slot=1, id="spear-scout", name="Spear Scout", tier="tier1", archetype="spear_scout",
+        slot=1, id="bandana-waddle-dee", name="Bandana Waddle Dee", tier="tier1", archetype="spear_scout",
         body=b, body_hi=bhi, body_sh=bsh,
         shoe=s, shoe_sh=shade(s, 0.72),
         cheek=hex_rgb("#F2798F"),
@@ -132,11 +132,11 @@ def _build_cast_specs() -> List[CastSpec]:
         extra={"tip": hex_rgb("#DDE6F2"), "tip_sh": hex_rgb("#9AA8BE"), "band_hi": hex_rgb("#68A2FF")},
     ))
 
-    # 02 masked-blade (Meta Knight)
+    # 02 meta-knight (Meta Knight)
     b, bhi, bsh = triad("#28306E", hi_amt=0.28, sh_fac=0.70)
     s = hex_rgb("#5A3488")
     specs.append(CastSpec(
-        slot=2, id="masked-blade", name="Masked Blade", tier="tier1", archetype="masked_blade",
+        slot=2, id="meta-knight", name="Meta Knight", tier="tier1", archetype="masked_blade",
         body=b, body_hi=bhi, body_sh=bsh,
         shoe=s, shoe_sh=shade(s, 0.70),
         cheek=hex_rgb("#28306E"),
@@ -147,11 +147,11 @@ def _build_cast_specs() -> List[CastSpec]:
         extra={"pauldron": hex_rgb("#C9D6E8"), "visor_bg": hex_rgb("#1C1628")},
     ))
 
-    # 03 hammer-king (King Dedede)
+    # 03 king-dedede (King Dedede)
     b, bhi, bsh = triad("#3D7BE0", hi_amt=0.34, sh_fac=0.76)
     s = hex_rgb("#F0A830")
     specs.append(CastSpec(
-        slot=3, id="hammer-king", name="Hammer King", tier="tier1", archetype="hammer_king",
+        slot=3, id="king-dedede", name="King Dedede", tier="tier1", archetype="hammer_king",
         body=b, body_hi=bhi, body_sh=bsh,
         shoe=s, shoe_sh=shade(s, 0.74),
         cheek=hex_rgb("#FF88A8"),
@@ -161,11 +161,11 @@ def _build_cast_specs() -> List[CastSpec]:
         extra={"pom": hex_rgb("#FFF8EE"), "belly": hex_rgb("#FFE47A")},
     ))
 
-    # 04 meadow-helper (Waddle Dee)
+    # 04 waddle-dee (Waddle Dee)
     b, bhi, bsh = triad("#F2995E", hi_amt=0.36, sh_fac=0.78)
     s = hex_rgb("#F5B83D")
     specs.append(CastSpec(
-        slot=4, id="meadow-helper", name="Meadow Helper", tier="tier1", archetype="meadow_helper",
+        slot=4, id="waddle-dee", name="Waddle Dee", tier="tier1", archetype="meadow_helper",
         body=b, body_hi=bhi, body_sh=bsh,
         shoe=s, shoe_sh=shade(s, 0.74),
         cheek=hex_rgb("#F47A92"),
@@ -174,11 +174,11 @@ def _build_cast_specs() -> List[CastSpec]:
         accent3=hex_rgb("#FFE066"), accent3_sh=hex_rgb("#C99622"),
     ))
 
-    # 05 cape-mystic (Magolor)
+    # 05 magolor (Magolor)
     b, bhi, bsh = triad("#2E57B8", hi_amt=0.32, sh_fac=0.72)
     s = hex_rgb("#243A82")
     specs.append(CastSpec(
-        slot=5, id="cape-mystic", name="Cape Mystic", tier="tier1", archetype="cape_mystic",
+        slot=5, id="magolor", name="Magolor", tier="tier1", archetype="cape_mystic",
         body=b, body_hi=bhi, body_sh=bsh,
         shoe=s, shoe_sh=shade(s, 0.72),
         cheek=hex_rgb("#221C38"),
@@ -189,11 +189,11 @@ def _build_cast_specs() -> List[CastSpec]:
         extra={"hood_dark": hex_rgb("#221B36"), "inner_cape": hex_rgb("#4B7AE0")},
     ))
 
-    # 06 blob-buddy (Gooey)
+    # 06 gooey (Gooey)
     b, bhi, bsh = triad("#2D67D6", hi_amt=0.38, sh_fac=0.74)
     s = hex_rgb("#224EA8")
     specs.append(CastSpec(
-        slot=6, id="blob-buddy", name="Blob Buddy", tier="tier1", archetype="blob_buddy",
+        slot=6, id="gooey", name="Gooey", tier="tier1", archetype="blob_buddy",
         body=b, body_hi=bhi, body_sh=bsh,
         shoe=s, shoe_sh=shade(s, 0.72),
         cheek=hex_rgb("#FF7EA8"),
@@ -202,11 +202,11 @@ def _build_cast_specs() -> List[CastSpec]:
         accent3=hex_rgb("#68B0FF"), accent3_sh=hex_rgb("#3C7EE0"),  # glossy droplet shine
     ))
 
-    # 07 sky-sprite (Elfilin)
+    # 07 elfilin (Elfilin)
     b, bhi, bsh = triad("#5FD3C8", hi_amt=0.38, sh_fac=0.78)
     s = hex_rgb("#3EA69E")
     specs.append(CastSpec(
-        slot=7, id="sky-sprite", name="Sky Sprite", tier="tier1", archetype="sky_sprite",
+        slot=7, id="elfilin", name="Elfilin", tier="tier1", archetype="sky_sprite",
         body=b, body_hi=bhi, body_sh=bsh,
         shoe=s, shoe_sh=shade(s, 0.74),
         cheek=hex_rgb("#FF88AC"),
@@ -216,11 +216,11 @@ def _build_cast_specs() -> List[CastSpec]:
         accent3=hex_rgb("#FFE066"), accent3_sh=hex_rgb("#D6A028"),
     ))
 
-    # 08 meadow-hamster (Rick)
+    # 08 rick (Rick)
     b, bhi, bsh = triad("#E09C48", hi_amt=0.36, sh_fac=0.78)
     s = hex_rgb("#C67C32")
     specs.append(CastSpec(
-        slot=8, id="meadow-hamster", name="Meadow Hamster", tier="tier1", archetype="meadow_hamster",
+        slot=8, id="rick", name="Rick", tier="tier1", archetype="meadow_hamster",
         body=b, body_hi=bhi, body_sh=bsh,
         shoe=s, shoe_sh=shade(s, 0.74),
         cheek=hex_rgb("#F58498"),
@@ -230,11 +230,11 @@ def _build_cast_specs() -> List[CastSpec]:
     ))
 
     # ----------------------------------------------------------------- 09-16 Tier 2
-    # 09 tech-exec (Susie)
+    # 09 susie (Susie)
     b, bhi, bsh = triad("#FFF4FA", hi_amt=0.20, sh_fac=0.84)
     s = hex_rgb("#E078B8")
     specs.append(CastSpec(
-        slot=9, id="tech-exec", name="Tech Exec", tier="tier2", archetype="tech_exec",
+        slot=9, id="susie", name="Susie", tier="tier2", archetype="tech_exec",
         body=b, body_hi=bhi, body_sh=bsh,
         shoe=s, shoe_sh=shade(s, 0.74),
         cheek=hex_rgb("#FFA0C4"),
@@ -245,11 +245,11 @@ def _build_cast_specs() -> List[CastSpec]:
         extra={"skin": hex_rgb("#FFEAD8"), "skin_sh": hex_rgb("#E4C4AC")},
     ))
 
-    # 10 jester-trickster (Marx)
+    # 10 marx (Marx)
     b, bhi, bsh = triad("#B990E8", hi_amt=0.36, sh_fac=0.78)
     s = hex_rgb("#9A5B32")
     specs.append(CastSpec(
-        slot=10, id="jester-trickster", name="Jester Trickster", tier="tier2", archetype="jester_trickster",
+        slot=10, id="marx", name="Marx", tier="tier2", archetype="jester_trickster",
         body=b, body_hi=bhi, body_sh=bsh,
         shoe=s, shoe_sh=shade(s, 0.72),
         cheek=hex_rgb("#F4789C"),
@@ -259,11 +259,11 @@ def _build_cast_specs() -> List[CastSpec]:
         extra={"dot": hex_rgb("#FFF8F0"), "pom": hex_rgb("#FFE878")},
     ))
 
-    # 11 bandit-mouse (Daroach)
+    # 11 daroach (Daroach)
     b, bhi, bsh = triad("#F0ECF2", hi_amt=0.22, sh_fac=0.80)
     s = hex_rgb("#7C2232")
     specs.append(CastSpec(
-        slot=11, id="bandit-mouse", name="Bandit Mouse", tier="tier2", archetype="bandit_mouse",
+        slot=11, id="daroach", name="Daroach", tier="tier2", archetype="bandit_mouse",
         body=b, body_hi=bhi, body_sh=bsh,
         shoe=s, shoe_sh=shade(s, 0.72),
         cheek=hex_rgb("#F4A4B4"),
@@ -273,11 +273,11 @@ def _build_cast_specs() -> List[CastSpec]:
         extra={"inner_cape": hex_rgb("#482038"), "ear_pink": hex_rgb("#F49CB0")},
     ))
 
-    # 12 silk-weaver (Taranza)
+    # 12 taranza (Taranza)
     b, bhi, bsh = triad("#3AA69B", hi_amt=0.34, sh_fac=0.76)
     s = hex_rgb("#5A3256")
     specs.append(CastSpec(
-        slot=12, id="silk-weaver", name="Silk Weaver", tier="tier2", archetype="silk_weaver",
+        slot=12, id="taranza", name="Taranza", tier="tier2", archetype="silk_weaver",
         body=b, body_hi=bhi, body_sh=bsh,
         shoe=s, shoe_sh=shade(s, 0.72),
         cheek=hex_rgb("#F09488"),
@@ -288,11 +288,11 @@ def _build_cast_specs() -> List[CastSpec]:
         extra={"leaf": hex_rgb("#58C478"), "mitten": hex_rgb("#FFF2E0")},
     ))
 
-    # 13 chef-fry (Chef Kawasaki)
+    # 13 chef-kawasaki (Chef Kawasaki)
     b, bhi, bsh = triad("#F49048", hi_amt=0.36, sh_fac=0.78)
     s = hex_rgb("#D46A28")
     specs.append(CastSpec(
-        slot=13, id="chef-fry", name="Chef Fry", tier="tier2", archetype="chef_fry",
+        slot=13, id="chef-kawasaki", name="Chef Kawasaki", tier="tier2", archetype="chef_fry",
         body=b, body_hi=bhi, body_sh=bsh,
         shoe=s, shoe_sh=shade(s, 0.72),
         cheek=hex_rgb("#F46E84"),
@@ -302,11 +302,11 @@ def _build_cast_specs() -> List[CastSpec]:
         extra={"handle": hex_rgb("#9E6234")},
     ))
 
-    # 14 cyclops-scout (Waddle Doo)
+    # 14 waddle-doo (Waddle Doo)
     b, bhi, bsh = triad("#F26D3D", hi_amt=0.36, sh_fac=0.76)
     s = hex_rgb("#E8A438")
     specs.append(CastSpec(
-        slot=14, id="cyclops-scout", name="Cyclops Scout", tier="tier2", archetype="cyclops_scout",
+        slot=14, id="waddle-doo", name="Waddle Doo", tier="tier2", archetype="cyclops_scout",
         body=b, body_hi=bhi, body_sh=bsh,
         shoe=s, shoe_sh=shade(s, 0.74),
         cheek=hex_rgb("#FF889A"),
@@ -316,11 +316,11 @@ def _build_cast_specs() -> List[CastSpec]:
         accent3=hex_rgb("#FFE066"), accent3_sh=hex_rgb("#C89620"),
     ))
 
-    # 15 cap-shroom (Cappy)
+    # 15 cappy (Cappy)
     b, bhi, bsh = triad("#FCE8C8", hi_amt=0.30, sh_fac=0.82)
     s = hex_rgb("#D69E68")
     specs.append(CastSpec(
-        slot=15, id="cap-shroom", name="Cap Shroom", tier="tier2", archetype="cap_shroom",
+        slot=15, id="cappy", name="Cappy", tier="tier2", archetype="cap_shroom",
         body=b, body_hi=bhi, body_sh=bsh,
         shoe=s, shoe_sh=shade(s, 0.74),
         cheek=hex_rgb("#F58894"),
@@ -329,11 +329,11 @@ def _build_cast_specs() -> List[CastSpec]:
         accent3=hex_rgb("#C98A56"), accent3_sh=hex_rgb("#986234"),  # cap gills
     ))
 
-    # 16 boulder-buddy (Rocky)
+    # 16 rocky (Rocky)
     b, bhi, bsh = triad("#7D8894", hi_amt=0.34, sh_fac=0.72)
     s = hex_rgb("#5A626E")
     specs.append(CastSpec(
-        slot=16, id="boulder-buddy", name="Boulder Buddy", tier="tier2", archetype="boulder_buddy",
+        slot=16, id="rocky", name="Rocky", tier="tier2", archetype="boulder_buddy",
         body=b, body_hi=bhi, body_sh=bsh,
         shoe=s, shoe_sh=shade(s, 0.72),
         cheek=hex_rgb("#9CA4AE"),
@@ -343,11 +343,11 @@ def _build_cast_specs() -> List[CastSpec]:
     ))
 
     # ----------------------------------------------------------------- 17-24 Tier 3
-    # 17 fighter-joe (Knuckle Joe)
+    # 17 knuckle-joe (Knuckle Joe)
     b, bhi, bsh = triad("#FFDCBE", hi_amt=0.28, sh_fac=0.82)
     s = hex_rgb("#D93848")
     specs.append(CastSpec(
-        slot=17, id="fighter-joe", name="Fighter Joe", tier="tier3", archetype="fighter_joe",
+        slot=17, id="knuckle-joe", name="Knuckle Joe", tier="tier3", archetype="fighter_joe",
         body=b, body_hi=bhi, body_sh=bsh,
         shoe=s, shoe_sh=shade(s, 0.72),
         cheek=hex_rgb("#F58A94"),
@@ -356,11 +356,11 @@ def _build_cast_specs() -> List[CastSpec]:
         accent3=hex_rgb("#3468D4"), accent3_sh=hex_rgb("#22469A"),  # royal-blue martial vest
     ))
 
-    # 18 star-hero (Starman)
+    # 18 starman (Starman)
     b, bhi, bsh = triad("#F5F8FF", hi_amt=0.20, sh_fac=0.84)
     s = hex_rgb("#E53935")
     specs.append(CastSpec(
-        slot=18, id="star-hero", name="Star Hero", tier="tier3", archetype="star_hero",
+        slot=18, id="starman", name="Starman", tier="tier3", archetype="star_hero",
         body=b, body_hi=bhi, body_sh=bsh,
         shoe=s, shoe_sh=shade(s, 0.72),
         cheek=hex_rgb("#FFD54F"),
@@ -370,11 +370,11 @@ def _build_cast_specs() -> List[CastSpec]:
         accent3=hex_rgb("#241C34"), accent3_sh=hex_rgb("#161022"),  # dark visor slit
     ))
 
-    # 19 fox-sprite (Scarfy)
+    # 19 scarfy (Scarfy)
     b, bhi, bsh = triad("#EB8242", hi_amt=0.36, sh_fac=0.76)
     s = hex_rgb("#C45E26")
     specs.append(CastSpec(
-        slot=19, id="fox-sprite", name="Fox Sprite", tier="tier3", archetype="fox_sprite",
+        slot=19, id="scarfy", name="Scarfy", tier="tier3", archetype="fox_sprite",
         body=b, body_hi=bhi, body_sh=bsh,
         shoe=s, shoe_sh=shade(s, 0.72),
         cheek=hex_rgb("#FF92A4"),
@@ -383,11 +383,11 @@ def _build_cast_specs() -> List[CastSpec]:
         accent3=hex_rgb("#FFB86C"), accent3_sh=hex_rgb("#D4843E"),  # tail highlight
     ))
 
-    # 20 night-owl (Coo)
+    # 20 coo (Coo)
     b, bhi, bsh = triad("#7F62B5", hi_amt=0.34, sh_fac=0.74)
     s = hex_rgb("#E8A838")
     specs.append(CastSpec(
-        slot=20, id="night-owl", name="Night Owl", tier="tier3", archetype="night_owl",
+        slot=20, id="coo", name="Coo", tier="tier3", archetype="night_owl",
         body=b, body_hi=bhi, body_sh=bsh,
         shoe=s, shoe_sh=shade(s, 0.74),
         cheek=hex_rgb("#B49AE0"),
@@ -396,11 +396,11 @@ def _build_cast_specs() -> List[CastSpec]:
         accent3=hex_rgb("#5A4088"), accent3_sh=hex_rgb("#3C2862"),  # darker wing feathers
     ))
 
-    # 21 ocean-sunfish (Kine)
+    # 21 kine (Kine)
     b, bhi, bsh = triad("#58B8F0", hi_amt=0.38, sh_fac=0.76)
     s = hex_rgb("#3484C8")
     specs.append(CastSpec(
-        slot=21, id="ocean-sunfish", name="Ocean Sunfish", tier="tier3", archetype="ocean_sunfish",
+        slot=21, id="kine", name="Kine", tier="tier3", archetype="ocean_sunfish",
         body=b, body_hi=bhi, body_sh=bsh,
         shoe=s, shoe_sh=shade(s, 0.72),
         cheek=hex_rgb("#FF92B2"),
@@ -409,11 +409,11 @@ def _build_cast_specs() -> List[CastSpec]:
         accent3=hex_rgb("#2C78C4"), accent3_sh=hex_rgb("#1C5292"),  # dorsal/tail fin shade
     ))
 
-    # 22 canvas-painter (Adeleine)
+    # 22 adeleine (Adeleine)
     b, bhi, bsh = triad("#388E56", hi_amt=0.32, sh_fac=0.74)
     s = hex_rgb("#C94848")
     specs.append(CastSpec(
-        slot=22, id="canvas-painter", name="Canvas Painter", tier="tier3", archetype="canvas_painter",
+        slot=22, id="adeleine", name="Adeleine", tier="tier3", archetype="canvas_painter",
         body=b, body_hi=bhi, body_sh=bsh,
         shoe=s, shoe_sh=shade(s, 0.72),
         cheek=hex_rgb("#F5889A"),
@@ -423,11 +423,11 @@ def _build_cast_specs() -> List[CastSpec]:
         extra={"beret": hex_rgb("#42A464"), "beret_sh": hex_rgb("#286E40"), "brush": hex_rgb("#C48A4C")},
     ))
 
-    # 23 ruby-fairy (Ribbon)
+    # 23 ribbon (Ribbon)
     b, bhi, bsh = triad("#FFE8EE", hi_amt=0.22, sh_fac=0.84)
     s = hex_rgb("#E53955")
     specs.append(CastSpec(
-        slot=23, id="ruby-fairy", name="Ruby Fairy", tier="tier3", archetype="ruby_fairy",
+        slot=23, id="ribbon", name="Ribbon", tier="tier3", archetype="ruby_fairy",
         body=b, body_hi=bhi, body_sh=bsh,
         shoe=s, shoe_sh=shade(s, 0.72),
         cheek=hex_rgb("#FF88AA"),
@@ -438,11 +438,11 @@ def _build_cast_specs() -> List[CastSpec]:
         extra={"skin": hex_rgb("#FFE6D4"), "skin_sh": hex_rgb("#E2BFA6")},
     ))
 
-    # 24 frost-buddy (Chilly)
+    # 24 chilly (Chilly)
     b, bhi, bsh = triad("#F2F8FF", hi_amt=0.25, sh_fac=0.84)
     s = hex_rgb("#88C0E8")
     specs.append(CastSpec(
-        slot=24, id="frost-buddy", name="Frost Buddy", tier="tier3", archetype="frost_buddy",
+        slot=24, id="chilly", name="Chilly", tier="tier3", archetype="frost_buddy",
         body=b, body_hi=bhi, body_sh=bsh,
         shoe=s, shoe_sh=shade(s, 0.76),
         cheek=hex_rgb("#FF92AE"),
@@ -452,29 +452,29 @@ def _build_cast_specs() -> List[CastSpec]:
         extra={"ice_sh": hex_rgb("#C4DCF4")},
     ))
 
-    # ----------------------------------------------------------------- 25-30 Tier 4 (Canonical Spray Paints)
+    # ----------------------------------------------------------------- 25-30 Tier 4 (Canonical Spray Paint Kirbys)
     specs.extend([
-        _puff_variant(25, "puff-sun", "Sun Puff", "tier4", "#FFE055", "#E67E22", "#FF8C66", "star", "#FF9A28"),
-        _puff_variant(26, "puff-ocean", "Ocean Puff", "tier4", "#5AC8FA", "#1F6FD6", "#FF88B8", "wave", "#1E88E5"),
-        _puff_variant(27, "puff-mint", "Mint Puff", "tier4", "#6CE0A8", "#F39C12", "#FF8EA8", "leaf", "#2ECC71"),
-        _puff_variant(28, "puff-grape", "Grape Puff", "tier4", "#C78BFF", "#7D3C98", "#FF88C4", "moon", "#FFD54F"),
-        _puff_variant(29, "puff-ruby", "Ruby Puff", "tier4", "#FF5E6C", "#B8293D", "#FF98A8", "heart", "#FFE066"),
+        _puff_variant(25, "kirby-keeby", "Keeby", "tier4", "#FFE055", "#E67E22", "#FF8C66", "star", "#FF9A28"),
+        _puff_variant(26, "kirby-ocean", "Ocean Kirby", "tier4", "#5AC8FA", "#1F6FD6", "#FF88B8", "wave", "#1E88E5"),
+        _puff_variant(27, "kirby-emerald", "Emerald Kirby", "tier4", "#6CE0A8", "#F39C12", "#FF8EA8", "leaf", "#2ECC71"),
+        _puff_variant(28, "kirby-grape", "Grape Kirby", "tier4", "#C78BFF", "#7D3C98", "#FF88C4", "moon", "#FFD54F"),
+        _puff_variant(29, "kirby-cherry", "Cherry Kirby", "tier4", "#FF5E6C", "#B8293D", "#FF98A8", "heart", "#FFE066"),
         _puff_variant(
-            30, "puff-shadow", "Shadow Puff", "tier4", "#4A5266", "#232733", "#6C7894",
+            30, "kirby-shadow", "Shadow Kirby", "tier4", "#4A5266", "#232733", "#6C7894",
             "silver_star", "#DCE6F8", eye_hex="#4CF2FF", eye_accent_hex="#D0FFFF", eye_glow=True,
         ),
     ])
 
-    # ----------------------------------------------------------------- 31-38 Extended Overflow Spray Paints
+    # ----------------------------------------------------------------- 31-38 Extended Overflow Spray Paint Kirbys
     specs.extend([
-        _puff_variant(31, "puff-snow", "Snow Puff", "overflow", "#F6FBFF", "#2E90EA", "#FFA0C4", "snow", "#4EC0FF"),
-        _puff_variant(32, "puff-orange", "Orange Puff", "overflow", "#FFA048", "#C84B20", "#FF6E78", "sun", "#FFE055"),
-        _puff_variant(33, "puff-chocolate", "Cocoa Puff", "overflow", "#B07852", "#5E361E", "#E67C8A", "swirl", "#FFE6C2"),
-        _puff_variant(34, "puff-chalk", "Chalk Puff", "overflow", "#C4BED2", "#625078", "#EC7CA8", "sparkle", "#A676F0"),
-        _puff_variant(35, "puff-citrus", "Citrus Puff", "overflow", "#C8F058", "#4DA638", "#FF9078", "citrus", "#48B848"),
-        _puff_variant(36, "puff-sapphire", "Sapphire Puff", "overflow", "#4878E8", "#1C3488", "#FF82B0", "gem", "#76E4FF"),
-        _puff_variant(37, "puff-ivory", "Ivory Puff", "overflow", "#F2D4B8", "#9E4C3E", "#F07888", "crown", "#E0A428"),
-        _puff_variant(38, "puff-cherry", "Cherry Puff", "overflow", "#FF78A8", "#2EB886", "#FF4C80", "cherry", "#38D49A"),
+        _puff_variant(31, "kirby-snow", "Snow Kirby", "overflow", "#F6FBFF", "#2E90EA", "#FFA0C4", "snow", "#4EC0FF"),
+        _puff_variant(32, "kirby-orange", "Orange Kirby", "overflow", "#FFA048", "#C84B20", "#FF6E78", "sun", "#FFE055"),
+        _puff_variant(33, "kirby-chocolate", "Chocolate Kirby", "overflow", "#B07852", "#5E361E", "#E67C8A", "swirl", "#FFE6C2"),
+        _puff_variant(34, "kirby-chalk", "Chalk Kirby", "overflow", "#C4BED2", "#625078", "#EC7CA8", "sparkle", "#A676F0"),
+        _puff_variant(35, "kirby-citrus", "Citrus Kirby", "overflow", "#C8F058", "#4DA638", "#FF9078", "citrus", "#48B848"),
+        _puff_variant(36, "kirby-sapphire", "Sapphire Kirby", "overflow", "#4878E8", "#1C3488", "#FF82B0", "gem", "#76E4FF"),
+        _puff_variant(37, "kirby-ivory", "Ivory Kirby", "overflow", "#F2D4B8", "#9E4C3E", "#F07888", "crown", "#E0A428"),
+        _puff_variant(38, "kirby-berry", "Berry Kirby", "overflow", "#FF78A8", "#2EB886", "#FF4C80", "cherry", "#38D49A"),
     ])
 
     return specs

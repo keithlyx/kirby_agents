@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * Dreamland Office — Headless Chrome CDP End-to-End & Visual Verification Matrix
+ * Kirby Agents — Headless Chrome CDP End-to-End & Visual Verification Matrix
  *
- * Verifies 1-, 8-, 16-, and 30-agent demo sessions across:
+ * Verifies 1-, 8-, 16-, and 30-agent Waddle Dee Town demo sessions across:
  *   - Desktop viewport (1440x930)
  *   - Narrow sidebar viewports (460x900 and 380x900)
  *
@@ -11,9 +11,13 @@
  *   - Zero horizontal overflow at all viewports
  *   - Exact distinct portrait URLs matching agent count (up to 30 unique permutations)
  *   - Every portrait <img> loads cleanly with naturalWidth > 0
- *   - Clicking the final off-desk roster row (e.g. #16 or #30) opens #drawer with exact agent info
+ *   - Clicking the final Star Meadow Pad roster row (e.g. #16 or #30) opens #drawer with exact agent info
  *   - Keyboard Escape closes #drawer cleanly
- *   - Captures verification screenshots to tests/e2e/artifacts/
+ *   - Captures verification screenshots to tests/e2e/artifacts/:
+ *       kirby-agents-16-desktop.png
+ *       kirby-agents-30-desktop.png
+ *       kirby-agents-30-sidebar.png
+ *       kirby-agents-30-drawer.png
  */
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -59,7 +63,7 @@ async function waitForHttp(url, timeoutMs = 10000) {
 }
 
 async function launchChrome(debugPort) {
-  const profile = fs.mkdtempSync(path.join(os.tmpdir(), "dreamland-e2e-"));
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), "kirby-agents-e2e-"));
   const chrome = spawn(
     findChrome(),
     [
@@ -210,7 +214,7 @@ async function runScenario(cdp, agentCount, serverPort) {
       "[...document.querySelectorAll('#agent-roster img')].every(i => i.complete && i.naturalWidth > 0)",
       "all roster portraits loaded"
     );
-    // Allow a couple animation frames for Canvas 2D stage to draw sprites
+    // Allow a couple animation frames for Canvas 2D Waddle Dee Town stage to draw sprites
     await sleep(450);
 
     const portraits = await cdp.evaluate(
@@ -228,13 +232,15 @@ async function runScenario(cdp, agentCount, serverPort) {
     );
     assert.equal(desktopOverflow, true, `Desktop horizontal overflow at ${agentCount} agents`);
 
-    const debug = await cdp.evaluate("window.__officeDebug ? window.__officeDebug() : null");
-    assert(debug && debug.agentCount === agentCount, "window.__officeDebug() missing or mismatched");
+    const debug = await cdp.evaluate(
+      "(window.__kirbyDebug || window.__officeDebug) ? (window.__kirbyDebug || window.__officeDebug)() : null"
+    );
+    assert(debug && debug.agentCount === agentCount, "debug hook missing or mismatched");
 
     if (agentCount === 16 || agentCount === 30) {
       const shot = await cdp.call("Page.captureScreenshot", { format: "png" });
       fs.writeFileSync(
-        path.join(ARTIFACT_DIR, `dreamland-${agentCount}-desktop.png`),
+        path.join(ARTIFACT_DIR, `kirby-agents-${agentCount}-desktop.png`),
         Buffer.from(shot.data, "base64")
       );
     }
@@ -258,12 +264,12 @@ async function runScenario(cdp, agentCount, serverPort) {
       await sleep(200);
       const shot = await cdp.call("Page.captureScreenshot", { format: "png" });
       fs.writeFileSync(
-        path.join(ARTIFACT_DIR, "dreamland-30-sidebar.png"),
+        path.join(ARTIFACT_DIR, "kirby-agents-30-sidebar.png"),
         Buffer.from(shot.data, "base64")
       );
     }
 
-    // Click last agent (off-desk for 16 & 30) -> drawer opens with matching agent name
+    // Click last agent (on Star Meadow Pad for 16 & 30) -> drawer opens with matching agent name
     await cdp.evaluate("[...document.querySelectorAll('#agent-roster button')].at(-1).click()");
     await cdp.waitFor(
       "!document.querySelector('#drawer').classList.contains('hidden')",
@@ -281,7 +287,7 @@ async function runScenario(cdp, agentCount, serverPort) {
       await sleep(200);
       const shot = await cdp.call("Page.captureScreenshot", { format: "png" });
       fs.writeFileSync(
-        path.join(ARTIFACT_DIR, "dreamland-30-drawer.png"),
+        path.join(ARTIFACT_DIR, "kirby-agents-30-drawer.png"),
         Buffer.from(shot.data, "base64")
       );
     }

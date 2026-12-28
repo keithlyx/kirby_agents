@@ -1,7 +1,7 @@
 /**
- * Optional local custom sprite pack loader for Dreamland Office.
+ * Optional local custom sprite pack loader for Kirby Agents.
  *
- * Reads ~/.dreamland-office/packs/<packName>/pack.json (or an explicit --pack-dir),
+ * Reads ~/.kirby-agents/packs/<packName>/pack.json (or an explicit --pack-dir),
  * validates PNG paths strictly within the pack directory (no path traversal),
  * maps valid overrides to /api/pack-asset/<relPath>, and resolves asset requests safely.
  */
@@ -11,7 +11,7 @@ import os from "node:os";
 import path from "node:path";
 
 export function getDefaultPacksDir() {
-  return path.join(os.homedir(), ".dreamland-office", "packs");
+  return path.join(os.homedir(), ".kirby-agents", "packs");
 }
 
 function emptyPack(warnings = []) {

@@ -1,5 +1,5 @@
-/* Dreamland Office — two-pass cloud speech bubbles (strict clipping, CJK + Latin
-   wrapping, 3-line scroll, error & stalled moods) and cheerful Coordinator bubbles */
+/* Kirby Agents — two-pass cloud speech bubbles (strict clipping, CJK + Latin
+   wrapping, 3-line scroll, error & stalled moods) and playful Kirby Coordinator bubbles */
 
 import { LAYOUT, prefersReducedMotion } from "./sprites.js";
 
@@ -96,7 +96,7 @@ const MOOD_PALETTES = {
   normal: {
     outline: "#6E4A7E",
     fill: "#FFFDF9",
-    text: "#2B1F3A",
+    text: "#291D38",
   },
   error: {
     outline: "#B42B37",
@@ -110,7 +110,7 @@ const MOOD_PALETTES = {
   },
   dim: {
     outline: "#8C78A6",
-    fill: "rgba(250, 246, 255, 0.90)",
+    fill: "rgba(250, 246, 255, 0.92)",
     text: "#4B3B5E",
   },
 };
@@ -258,14 +258,13 @@ export class CloudBubble {
   }
 }
 
-/* ====================================== Star Coordinator Cheerful Bubbles */
+/* ========================================== Kirby Cheerful Dialogue Bubbles */
 const COORDINATOR_PHRASES = [
-  "Poyo! Great teamwork!",
-  "Star deliverables incoming!",
-  "Dream Land runs on parallel power!",
-  "Take a meadow break when done!",
-  "Every subagent shines bright!",
-  "Warp-speed progress today!",
+  "Poyo! Great teamwork, everyone!",
+  "Warp Star delivery coming right up!",
+  "Waddle Dee Town is bustling today!",
+  "Maxim Tomatoes waiting at Waddle Dee Café!",
+  "Keep shining, Star Allies!",
 ];
 
 export class CoordinatorBubble {
@@ -299,7 +298,7 @@ export class CoordinatorBubble {
     ctx.font = COORD_FONT;
     const label = "★ " + this.text;
     const tw = ctx.measureText(label).width;
-    const w = Math.min(Math.max(tw + 32, 160), 320);
+    const w = Math.min(Math.max(tw + 32, 176), 360);
     const h = 38;
     const bx = Math.max(10, Math.min(LAYOUT.W - w - 10, headX - w * 0.55));
     const by = Math.max(10, headY - h - 22);
@@ -350,7 +349,7 @@ export class CoordinatorBubble {
 
     ctx.save();
     ctx.clip(body);
-    ctx.fillStyle = "#2B1F3A";
+    ctx.fillStyle = "#291D38";
     ctx.textBaseline = "middle";
     let text = label;
     const maxW = w - 24;

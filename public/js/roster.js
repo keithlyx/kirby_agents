@@ -1,22 +1,22 @@
-/* Dreamland Office — accessible Agent Roster (keyed DOM reconciliation,
+/* Kirby Agents — accessible Star Ally Roster (keyed DOM reconciliation,
    search & status filters, high-contrast status pills) & XSS-safe Drawer.
    NEVER uses innerHTML; all dynamic strings are rendered via textContent. */
 
 import { sanitizeAssetUrl, fallbackPortraitDataUri } from "./sprites.js";
 
 const STATUS_META = {
-  spawning:    { icon: "✦", label: "Joining",   bucket: "working",   cls: "st-working" },
-  working:     { icon: "●", label: "Working",   bucket: "working",   cls: "st-working" },
-  recalled:    { icon: "↻", label: "Recalled",  bucket: "working",   cls: "st-working" },
+  spawning:    { icon: "✦", label: "Joining",    bucket: "working",   cls: "st-working" },
+  working:     { icon: "●", label: "Working",    bucket: "working",   cls: "st-working" },
+  recalled:    { icon: "↻", label: "Recalled",   bucket: "working",   cls: "st-working" },
   delivering:  { icon: "★", label: "Delivering", bucket: "completed", cls: "st-delivering" },
-  celebrating: { icon: "★", label: "Done",      bucket: "completed", cls: "st-celebrating" },
-  rest_walk:   { icon: "✓", label: "Completed", bucket: "completed", cls: "st-completed" },
-  resting:     { icon: "☾", label: "Resting",   bucket: "completed", cls: "st-resting" },
-  completed:   { icon: "✓", label: "Completed", bucket: "completed", cls: "st-completed" },
-  stalled:     { icon: "⏱", label: "Stalled",   bucket: "stalled",   cls: "st-stalled" },
-  failed:      { icon: "✕", label: "Failed",    bucket: "failed",    cls: "st-failed" },
-  failed_back: { icon: "✕", label: "Failed",    bucket: "failed",    cls: "st-failed" },
-  failed_idle: { icon: "✕", label: "Failed",    bucket: "failed",    cls: "st-failed" },
+  celebrating: { icon: "★", label: "Done",       bucket: "completed", cls: "st-celebrating" },
+  rest_walk:   { icon: "✓", label: "Completed",  bucket: "completed", cls: "st-completed" },
+  resting:     { icon: "☾", label: "Resting",    bucket: "completed", cls: "st-resting" },
+  completed:   { icon: "✓", label: "Completed",  bucket: "completed", cls: "st-completed" },
+  stalled:     { icon: "⏱", label: "Stalled",    bucket: "stalled",   cls: "st-stalled" },
+  failed:      { icon: "✕", label: "Failed",     bucket: "failed",    cls: "st-failed" },
+  failed_back: { icon: "✕", label: "Failed",     bucket: "failed",    cls: "st-failed" },
+  failed_idle: { icon: "✕", label: "Failed",     bucket: "failed",    cls: "st-failed" },
 };
 
 export function getStatusMeta(state) {
@@ -24,11 +24,11 @@ export function getStatusMeta(state) {
 }
 
 export function formatCharacterBadge(character) {
-  if (!character) return "#00 Dreamland Agent";
+  if (!character) return "#00 Star Ally";
   const slot = Number.isFinite(Number(character.slot)) ? Number(character.slot) : 0;
   const rawBadge = String(character.badge || "").trim();
   const numTag = rawBadge.startsWith("#") ? rawBadge : `#${String(slot).padStart(2, "0")}`;
-  const name = String(character.displayName || character.id || "Agent").trim();
+  const name = String(character.displayName || character.id || "Star Ally").trim();
   if (!name) return numTag;
   if (numTag.toLowerCase().includes(name.toLowerCase())) return numTag;
   return `${numTag} ${name}`;
@@ -214,7 +214,7 @@ export class RosterController {
       entry.statusEl.className = statusClass;
     }
 
-    const latestSnippet = worker.bubble?.text || worker.task || "Ready in Dreamland Office";
+    const latestSnippet = worker.bubble?.text || worker.task || "Ready in Waddle Dee Town";
     if (entry.snippetEl.textContent !== latestSnippet) {
       entry.snippetEl.textContent = latestSnippet;
     }
@@ -260,7 +260,7 @@ export class RosterController {
         this.emptyEl.className = "roster-empty";
       }
       this.emptyEl.textContent = allWorkers.length === 0
-        ? "No active agents yet. Start a session or demo to populate the office."
+        ? "No active agents yet. Start a session or demo to welcome Star Allies to Waddle Dee Town."
         : "No agents match the current search or status filter.";
       if (this.emptyEl.parentNode !== this.rosterEl) {
         this.rosterEl.appendChild(this.emptyEl);

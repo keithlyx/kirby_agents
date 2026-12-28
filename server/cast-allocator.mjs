@@ -1,24 +1,24 @@
 /**
  * Deterministic 30-permutation cast allocator (+ 8-palette extended overflow)
- * for Dreamland Office.
+ * for Kirby Agents.
  *
  * Guarantees:
- * - Slot 00: Coordinator ("star-puff")
- * - Slots 01-24: 24 distinct character silhouettes (Tiers 1-3)
- * - Slots 25-30: 6 canonical Star Puff Spray Paint variants (Tier 4)
- * - Slots 31+: 8 extended Spray Paint palettes cycling with explicit #NN badges
+ * - Slot 00: Coordinator ("kirby" — Kirby at Kirby's Warp Star Pavilion)
+ * - Slots 01-24: 24 distinct Kirby characters (Tiers 1-3)
+ * - Slots 25-30: 6 canonical Kirby color variants (Tier 4)
+ * - Slots 31+: 8 extended Amazing Mirror / Squeak Squad Spray Paint Kirbys cycling with explicit #NN badges
  * - Sticky per-session assignment: an agent ID always resolves to the same character.
  */
 
 export const COORDINATOR_SPEC = Object.freeze({
   slot: 0,
   tier: 0,
-  id: "star-puff",
-  displayName: "Star Puff",
+  id: "kirby",
+  displayName: "Kirby",
   paletteId: null,
   badge: "#00",
-  portraitUrl: "/assets/cast/star-puff/portrait.png",
-  sheetUrl: "/assets/cast/star-puff/sheet.png",
+  portraitUrl: "/assets/cast/kirby/portrait.png",
+  sheetUrl: "/assets/cast/kirby/sheet.png",
 });
 
 function makeSpec(id, displayName, tier, paletteId = null) {
@@ -33,54 +33,55 @@ function makeSpec(id, displayName, tier, paletteId = null) {
 }
 
 export const PRIMARY_CAST = Object.freeze([
-  // Tier 1 (Slots 01-08) — Core Silhouette Icons
-  makeSpec("spear-scout", "Spear Scout", 1),
-  makeSpec("masked-blade", "Masked Blade", 1),
-  makeSpec("hammer-king", "Hammer King", 1),
-  makeSpec("meadow-helper", "Meadow Helper", 1),
-  makeSpec("cape-mystic", "Cape Mystic", 1),
-  makeSpec("blob-buddy", "Blob Buddy", 1),
-  makeSpec("sky-sprite", "Sky Sprite", 1),
-  makeSpec("meadow-hamster", "Meadow Hamster", 1),
+  // Tier 1 (Slots 01-08) — Core Kirby Icons
+  makeSpec("bandana-waddle-dee", "Bandana Waddle Dee", 1),
+  makeSpec("meta-knight", "Meta Knight", 1),
+  makeSpec("king-dedede", "King Dedede", 1),
+  makeSpec("waddle-dee", "Waddle Dee", 1),
+  makeSpec("magolor", "Magolor", 1),
+  makeSpec("gooey", "Gooey", 1),
+  makeSpec("elfilin", "Elfilin", 1),
+  makeSpec("rick", "Rick", 1),
 
   // Tier 2 (Slots 09-16) — Fan Favorites & All-Stars
-  makeSpec("tech-exec", "Tech Exec", 2),
-  makeSpec("jester-trickster", "Jester Trickster", 2),
-  makeSpec("bandit-mouse", "Bandit Mouse", 2),
-  makeSpec("silk-weaver", "Silk Weaver", 2),
-  makeSpec("chef-fry", "Chef Fry", 2),
-  makeSpec("cyclops-scout", "Cyclops Scout", 2),
-  makeSpec("cap-shroom", "Cap Shroom", 2),
-  makeSpec("boulder-buddy", "Boulder Buddy", 2),
+  makeSpec("susie", "Susie", 2),
+  makeSpec("marx", "Marx", 2),
+  makeSpec("daroach", "Daroach", 2),
+  makeSpec("taranza", "Taranza", 2),
+  makeSpec("chef-kawasaki", "Chef Kawasaki", 2),
+  makeSpec("waddle-doo", "Waddle Doo", 2),
+  makeSpec("cappy", "Cappy", 2),
+  makeSpec("rocky", "Rocky", 2),
 
   // Tier 3 (Slots 17-24) — Extended Dream Land Cast
-  makeSpec("fighter-joe", "Fighter Joe", 3),
-  makeSpec("star-hero", "Star Hero", 3),
-  makeSpec("fox-sprite", "Fox Sprite", 3),
-  makeSpec("night-owl", "Night Owl", 3),
-  makeSpec("ocean-sunfish", "Ocean Sunfish", 3),
-  makeSpec("canvas-painter", "Canvas Painter", 3),
-  makeSpec("ruby-fairy", "Ruby Fairy", 3),
-  makeSpec("frost-buddy", "Frost Buddy", 3),
+  makeSpec("knuckle-joe", "Knuckle Joe", 3),
+  makeSpec("starman", "Starman", 3),
+  makeSpec("scarfy", "Scarfy", 3),
+  makeSpec("coo", "Coo", 3),
+  makeSpec("kine", "Kine", 3),
+  makeSpec("adeleine", "Adeleine", 3),
+  makeSpec("ribbon", "Ribbon", 3),
+  makeSpec("chilly", "Chilly", 3),
 
-  // Tier 4 (Slots 25-30) — Canonical Star Puff Color Variants
-  makeSpec("puff-sun", "Sun Puff", 4, "sun"),
-  makeSpec("puff-ocean", "Ocean Puff", 4, "ocean"),
-  makeSpec("puff-mint", "Mint Puff", 4, "mint"),
-  makeSpec("puff-grape", "Grape Puff", 4, "grape"),
-  makeSpec("puff-ruby", "Ruby Puff", 4, "ruby"),
-  makeSpec("puff-shadow", "Shadow Puff", 4, "shadow"),
+  // Tier 4 (Slots 25-30) — Primary Kirby Color Variants
+  makeSpec("kirby-keeby", "Keeby (Yellow Kirby)", 4, "keeby"),
+  makeSpec("kirby-ocean", "Ocean Blue Kirby", 4, "ocean"),
+  makeSpec("kirby-emerald", "Emerald Mint Kirby", 4, "emerald"),
+  makeSpec("kirby-grape", "Grape Lavender Kirby", 4, "grape"),
+  makeSpec("kirby-cherry", "Cherry Red Kirby", 4, "cherry"),
+  makeSpec("kirby-shadow", "Shadow Kirby", 4, "shadow"),
 ]);
 
 export const EXTENDED_OVERFLOW_CAST = Object.freeze([
-  makeSpec("puff-snow", "Snow Puff", 5, "snow"),
-  makeSpec("puff-orange", "Orange Puff", 5, "orange"),
-  makeSpec("puff-chocolate", "Choco Puff", 5, "chocolate"),
-  makeSpec("puff-chalk", "Chalk Puff", 5, "chalk"),
-  makeSpec("puff-citrus", "Citrus Puff", 5, "citrus"),
-  makeSpec("puff-sapphire", "Sapphire Puff", 5, "sapphire"),
-  makeSpec("puff-ivory", "Ivory Puff", 5, "ivory"),
-  makeSpec("puff-cherry", "Cherry Puff", 5, "cherry"),
+  // Extended Overflow (Slots 31-38) — Amazing Mirror / Squeak Squad Spray Paint Kirbys
+  makeSpec("kirby-snow", "Snow Kirby", 5, "snow"),
+  makeSpec("kirby-orange", "Orange Kirby", 5, "orange"),
+  makeSpec("kirby-chocolate", "Chocolate Kirby", 5, "chocolate"),
+  makeSpec("kirby-chalk", "Chalk Kirby", 5, "chalk"),
+  makeSpec("kirby-citrus", "Citrus Kirby", 5, "citrus"),
+  makeSpec("kirby-sapphire", "Sapphire Kirby", 5, "sapphire"),
+  makeSpec("kirby-ivory", "Ivory Kirby", 5, "ivory"),
+  makeSpec("kirby-berry", "Cherry-Mint Kirby", 5, "berry"),
 ]);
 
 function normalizeOverrides(packOverrides) {

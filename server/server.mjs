@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Dreamland Office HTTP + SSE bridge server (zero runtime dependencies).
+ * Kirby Agents HTTP + SSE bridge server (zero runtime dependencies).
  *
  * Usage:
  *   node server/server.mjs [--port 8793] [--host 127.0.0.1]
@@ -82,16 +82,23 @@ export function registerSidebar({ port, host = "127.0.0.1" } = {}) {
   const displayHost = host === "127.0.0.1" ? "localhost" : host;
   const svg = [
     '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="150" viewBox="0 0 240 150">',
-    '<rect width="240" height="150" rx="12" fill="#cdeeff"/>',
-    '<ellipse cx="64" cy="136" rx="90" ry="38" fill="#8fd694"/>',
-    '<ellipse cx="188" cy="138" rx="92" ry="42" fill="#77c785"/>',
-    '<circle cx="120" cy="68" r="28" fill="#ff9ec4" stroke="#472840" stroke-width="4"/>',
-    '<circle cx="111" cy="64" r="4" fill="#2b1b2e"/>',
-    '<circle cx="129" cy="64" r="4" fill="#2b1b2e"/>',
-    '<ellipse cx="103" cy="72" rx="5" ry="3" fill="#ff6f9c"/>',
-    '<ellipse cx="137" cy="72" rx="5" ry="3" fill="#ff6f9c"/>',
-    '<text x="16" y="118" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif" font-size="14" font-weight="700" fill="#2f2440">Dreamland Office</text>',
-    `<text x="16" y="135" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif" font-size="10" fill="#4f3d66">${displayHost}:${port}</text>`,
+    '<rect width="240" height="150" rx="12" fill="#8fd6ff"/>',
+    '<ellipse cx="52" cy="30" rx="22" ry="10" fill="#ffffff" opacity="0.9"/>',
+    '<ellipse cx="192" cy="28" rx="26" ry="11" fill="#ffffff" opacity="0.9"/>',
+    '<ellipse cx="64" cy="136" rx="96" ry="42" fill="#7dd677"/>',
+    '<ellipse cx="188" cy="138" rx="98" ry="44" fill="#5ec467"/>',
+    '<polygon points="168,36 173,46 184,48 176,55 178,66 168,60 158,66 160,55 152,48 163,46" fill="#ffd94a" stroke="#5c3918" stroke-width="2.5"/>',
+    '<ellipse cx="106" cy="94" rx="11" ry="6" fill="#d93268" stroke="#472840" stroke-width="3"/>',
+    '<ellipse cx="134" cy="94" rx="11" ry="6" fill="#d93268" stroke="#472840" stroke-width="3"/>',
+    '<circle cx="120" cy="68" r="26" fill="#ff9ec4" stroke="#472840" stroke-width="4"/>',
+    '<ellipse cx="111" cy="63" rx="3.5" ry="6" fill="#2b1b2e"/>',
+    '<ellipse cx="129" cy="63" rx="3.5" ry="6" fill="#2b1b2e"/>',
+    '<circle cx="111" cy="60" r="1.5" fill="#ffffff"/>',
+    '<circle cx="129" cy="60" r="1.5" fill="#ffffff"/>',
+    '<ellipse cx="102" cy="72" rx="5" ry="3" fill="#ff5f96"/>',
+    '<ellipse cx="138" cy="72" rx="5" ry="3" fill="#ff5f96"/>',
+    '<text x="16" y="120" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif" font-size="14" font-weight="700" fill="#253428">Kirby Agents</text>',
+    `<text x="16" y="136" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif" font-size="10" fill="#2f4a36">Waddle Dee Town · ${displayHost}:${port}</text>`,
     "</svg>",
   ].join("");
 
@@ -103,7 +110,7 @@ export function registerSidebar({ port, host = "127.0.0.1" } = {}) {
     lastSeenAt: now,
     previewImageDataUrl: "data:image/svg+xml;base64," + Buffer.from(svg).toString("base64"),
     routes: [],
-    title: "Dreamland Office · Subagent Control Room",
+    title: "Kirby Agents · Waddle Dee Town Plaza",
     url: `http://${displayHost}:${port}/`,
   };
 
@@ -134,12 +141,12 @@ export function registerSidebar({ port, host = "127.0.0.1" } = {}) {
           lastRunningAt: entry.lastRunningAt,
           lastSeenAt: entry.lastSeenAt,
           title: entry.title,
-          previewImageDataUrl: data.servers[idx].previewImageDataUrl || entry.previewImageDataUrl,
+          previewImageDataUrl: entry.previewImageDataUrl,
         };
       } else {
         data.servers.push(entry);
       }
-      const tmp = `${file}.dreamland-tmp`;
+      const tmp = `${file}.kirby-agents-tmp`;
       fs.writeFileSync(tmp, JSON.stringify(data));
       fs.renameSync(tmp, file);
       registered.push(label);
@@ -468,14 +475,14 @@ export async function startServer(options = {}) {
 
   if (!quiet) {
     if (!isLoopbackHost(host)) {
-      console.warn(`[dreamland-office] WARNING: binding to non-loopback host "${host}". Prefer 127.0.0.1.`);
+      console.warn(`[kirby-agents] WARNING: binding to non-loopback host "${host}". Prefer 127.0.0.1.`);
     }
-    console.log(`[dreamland-office] ready -> ${url} (mode=${mode})`);
+    console.log(`[kirby-agents] ready -> ${url} (mode=${mode})`);
     if (packLoader.enabled) {
-      console.log(`[dreamland-office] loaded sprite pack "${packLoader.name}" (${Object.keys(packLoader.overrides).length} overrides)`);
+      console.log(`[kirby-agents] loaded sprite pack "${packLoader.name}" (${Object.keys(packLoader.overrides).length} overrides)`);
     }
     for (const w of packLoader.warnings) {
-      console.warn(`[dreamland-office] pack warning: ${w}`);
+      console.warn(`[kirby-agents] pack warning: ${w}`);
     }
   }
 
@@ -535,7 +542,7 @@ const isMain = Boolean(
 if (isMain) {
   const opts = parseArgs(process.argv.slice(2));
   startServer(opts).catch(err => {
-    console.error("[dreamland-office] fatal startup error:", err);
+    console.error("[kirby-agents] fatal startup error:", err);
     process.exitCode = 1;
   });
 }

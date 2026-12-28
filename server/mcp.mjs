@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * Dreamland Office MCP server (zero-dependency, stdio JSON-RPC).
+ * Kirby Agents MCP server (zero-dependency, stdio JSON-RPC).
  *
- * Ensures the Dreamland Office local loopback bridge is running on port 8793
+ * Ensures the Kirby Agents local loopback bridge is running on port 8793
  * (keeping port 8791 free for upstream Pixel Office) and exposes status/demo tools.
  */
 import { spawn } from "node:child_process";
@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const BRIDGE = path.join(__dirname, "server.mjs");
-const PORT = Number(process.env.DREAMLAND_OFFICE_PORT || 8793);
+const PORT = Number(process.env.KIRBY_AGENTS_PORT || 8793);
 const BASE = `http://127.0.0.1:${PORT}`;
 
 function bridgeUp() {
@@ -65,15 +65,15 @@ function fetchState() {
 
 const TOOLS = [
   {
-    name: "dreamland_office_status",
+    name: "kirby_agents_status",
     description:
-      "Ensure the Dreamland Office loopback bridge is running and return the live URL plus current subagent workers (with character assignments and states).",
+      "Ensure the Kirby Agents loopback bridge is running and return the live Waddle Dee Town Plaza URL plus current subagent workers (with canonical Kirby character assignments and states).",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
   },
   {
-    name: "dreamland_office_demo",
+    name: "kirby_agents_demo",
     description:
-      "Return commands and URLs to launch Dreamland Office in 8-, 16-, or 30-agent demo mode on port 8792 without disturbing live monitoring.",
+      "Return commands and URLs to launch Kirby Agents in 8-, 16-, or 30-agent Waddle Dee Town demo mode on port 8792 without disturbing live monitoring.",
     inputSchema: {
       type: "object",
       properties: {
@@ -89,7 +89,7 @@ function textResult(obj) {
 }
 
 async function callTool(name, args = {}) {
-  if (name === "dreamland_office_status") {
+  if (name === "kirby_agents_status") {
     const st = await ensureBridge();
     const state = st.running ? await fetchState() : null;
     return textResult({
@@ -101,7 +101,7 @@ async function callTool(name, args = {}) {
       demo: state ? state.demo : false,
     });
   }
-  if (name === "dreamland_office_demo") {
+  if (name === "kirby_agents_demo") {
     const count = Number(args?.agents || 16);
     return textResult({
       command: `node ${JSON.stringify(BRIDGE)} --demo --agents ${count} --port 8792`,
@@ -131,7 +131,7 @@ async function handle(msg) {
         result: {
           protocolVersion: (params && params.protocolVersion) || "2024-11-05",
           capabilities: { tools: {} },
-          serverInfo: { name: "dreamland-office", version: "1.0.0" },
+          serverInfo: { name: "kirby-agents", version: "1.0.0" },
         },
       });
       return;
@@ -192,6 +192,6 @@ process.stdin.on("data", async (chunk) => {
 
 ensureBridge().then((st) => {
   process.stderr.write(
-    `[dreamland-office] mcp ready; bridge running=${st.running} started=${st.started} url=${BASE}/\n`
+    `[kirby-agents] mcp ready; bridge running=${st.running} started=${st.started} url=${BASE}/\n`
   );
 });

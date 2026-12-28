@@ -1,14 +1,14 @@
-/* Dreamland Office — dynamic actors (Workers & Star Coordinator),
-   L-shaped aisle pathfinding, 9-frame sprite sheet animation,
-   1.1s celebrate_hop with star sparkles, trash paper-toss, stalled clock alert,
-   and 30-workstation + 16-lounge-spot spatial director. */
+/* Kirby Agents — dynamic outdoor Waddle Dee Town actors (Star Allies & Kirby),
+   L-shaped cobblestone pathfinding, 9-frame sprite sheet animation,
+   1.1s celebrate_hop with star sparkles, star-barrel paper-toss, stalled clock alert,
+   and 30-workstation (8 craft stalls + 22 meadow star pads) + 16-picnic-lawn spatial director. */
 
 import {
   FRAMES,
   LAYOUT,
   DEFAULT_COORDINATOR,
-  getRoomSprite,
-  drawRoomSprite,
+  getTownSprite,
+  drawTownSprite,
   drawCharacterFrame,
   loadCharacterSheet,
   prefersReducedMotion,
@@ -18,8 +18,8 @@ import { BUBBLE, CloudBubble, CoordinatorBubble } from "./bubbles.js";
 
 const WALK_SPEED = 165;          // px/s
 const WALK_FRAME_MS = 155;       // walk step flip
-const TYPE_FRAME_MS = 280;       // typing pose toggle
-const PRESENT_MS = 1250;         // presenting star scroll to Coordinator
+const TYPE_FRAME_MS = 280;       // work pose toggle
+const PRESENT_MS = 1250;         // presenting star scroll to Kirby
 const CELEBRATE_MS = 1100;       // 1.1s joyful celebrate_hop
 const THROW_MS = 650;            // crumpled paper arc duration
 const ZZZ_MS = 950;              // floating Z spawn interval
@@ -41,87 +41,136 @@ function nearestCorridor(y) {
   return best;
 }
 
-function drawFallbackDesk(ctx, style, cx, yBottom) {
-  const w = 132;
-  const h = 56;
+function drawFallbackStall(ctx, style, cx, yBottom) {
+  const w = 138;
+  const h = 90;
   const x = cx - w / 2;
   const y = yBottom - h;
-  const isPink = style === "desk_pink";
+  const isPink = style === "stall_pink";
   ctx.save();
-  // Legs
-  ctx.fillStyle = isPink ? "#D88AB0" : "#5AA88E";
-  ctx.fillRect(x + 8, y + h - 18, 10, 18);
-  ctx.fillRect(x + w - 18, y + h - 18, 10, 18);
-  // Top surface
-  ctx.fillStyle = isPink ? "#FFD6E8" : "#CCF3E4";
-  ctx.strokeStyle = isPink ? "#B65A86" : "#3A846B";
+  // Wooden support posts
+  ctx.fillStyle = "#9C6640";
+  ctx.strokeStyle = "#52321E";
+  ctx.lineWidth = 2;
+  ctx.fillRect(x + 10, y + 26, 8, h - 26);
+  ctx.strokeRect(x + 10, y + 26, 8, h - 26);
+  ctx.fillRect(x + w - 18, y + 26, 8, h - 26);
+  ctx.strokeRect(x + w - 18, y + 26, 8, h - 26);
+
+  // Wooden counter base
+  ctx.fillStyle = "#F4DFC0";
+  ctx.beginPath();
+  ctx.roundRect(x + 6, y + h - 34, w - 12, 34, 6);
+  ctx.fill();
+  ctx.stroke();
+
+  // Striped craft stall awning (berry-pink or mint-leaf)
+  ctx.fillStyle = isPink ? "#F57CB1" : "#4BC290";
+  ctx.strokeStyle = isPink ? "#9E2A5E" : "#1F704F";
   ctx.lineWidth = 2.5;
   ctx.beginPath();
-  ctx.roundRect(x, y, w, h - 14, 7);
+  ctx.roundRect(x, y, w, 30, 8);
   ctx.fill();
   ctx.stroke();
-  // Cute mini pastel monitor
-  ctx.fillStyle = "#FFFDF9";
-  ctx.strokeStyle = "#5D466E";
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.roundRect(cx - 22, y - 16, 44, 24, 4);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = isPink ? "#F7A6CB" : "#8EE0C0";
-  ctx.fillRect(cx - 17, y - 12, 34, 15);
+  ctx.fillStyle = "#FFFDF7";
+  for (let i = 0; i < 4; i++) {
+    ctx.fillRect(x + 12 + i * 32, y + 2, 14, 26);
+  }
   ctx.restore();
 }
 
-function drawFallbackChair(ctx, cx, yBottom) {
+function drawFallbackStumpStool(ctx, cx, yBottom) {
   ctx.save();
-  ctx.fillStyle = "#FFFFFF";
-  ctx.strokeStyle = "#9FBAD6";
+  ctx.fillStyle = "#9C653E";
+  ctx.strokeStyle = "#4F2E1A";
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.ellipse(cx, yBottom - 16, 20, 14, 0, 0, Math.PI * 2);
+  ctx.roundRect(cx - 15, yBottom - 26, 30, 26, 5);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = "#E8C391";
+  ctx.beginPath();
+  ctx.ellipse(cx, yBottom - 25, 16, 7, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
   ctx.restore();
 }
 
-function drawFallbackBossDesk(ctx, cx, yBottom) {
-  const w = 232;
-  const h = 76;
+function drawFallbackKirbyCushion(ctx, cx, yBottom) {
+  ctx.save();
+  ctx.fillStyle = "#FFAED3";
+  ctx.strokeStyle = "#B83B78";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.ellipse(cx, yBottom - 16, 26, 15, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawFallbackKirbyPavilion(ctx, cx, yBottom) {
+  const w = 240;
+  const h = 124;
   const x = cx - w / 2;
   const y = yBottom - h;
   ctx.save();
+  // Cottage arch roof
+  ctx.fillStyle = "#FF86B8";
+  ctx.strokeStyle = "#9C295B";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.roundRect(x + 8, y, w - 16, 34, 14);
+  ctx.fill();
+  ctx.stroke();
+
+  // Support pillars
+  ctx.fillStyle = "#F5DFC2";
+  ctx.strokeStyle = "#8A5A37";
+  ctx.lineWidth = 2.5;
+  ctx.fillRect(x + 18, y + 30, 14, h - 30);
+  ctx.strokeRect(x + 18, y + 30, 14, h - 30);
+  ctx.fillRect(x + w - 32, y + 30, 14, h - 30);
+  ctx.strokeRect(x + w - 32, y + 30, 14, h - 30);
+
+  // Warp Star delivery stand counter
   ctx.fillStyle = "#FFE6A8";
   ctx.strokeStyle = "#C47D22";
   ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.roundRect(x, y, w, h - 12, 12);
+  ctx.roundRect(x + 6, y + h - 46, w - 12, 46, 10);
   ctx.fill();
   ctx.stroke();
-  ctx.fillStyle = "#FF9EC4";
-  ctx.beginPath();
-  ctx.roundRect(x + 12, y + 10, w - 24, h - 34, 8);
-  ctx.fill();
+
   ctx.fillStyle = "#FFD54F";
   ctx.font = "800 22px sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText("★", cx, y + 32);
+  ctx.fillText("★", cx, y + 17);
   ctx.restore();
 }
 
-function drawFallbackTrashBin(ctx, cx, yBottom) {
+function drawFallbackStarBarrel(ctx, cx, yBottom) {
   ctx.save();
-  ctx.fillStyle = "#D4C5DF";
-  ctx.strokeStyle = "#5B466E";
+  ctx.fillStyle = "#B97D4B";
+  ctx.strokeStyle = "#543219";
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.roundRect(cx - 12, yBottom - 26, 24, 26, 4);
+  ctx.roundRect(cx - 14, yBottom - 32, 28, 32, 6);
   ctx.fill();
   ctx.stroke();
-  ctx.fillStyle = "#B39EC6";
-  ctx.fillRect(cx - 14, yBottom - 30, 28, 6);
-  ctx.strokeRect(cx - 14, yBottom - 30, 28, 6);
+
+  ctx.strokeStyle = "#6E4A2E";
+  ctx.beginPath();
+  ctx.moveTo(cx - 14, yBottom - 22); ctx.lineTo(cx + 14, yBottom - 22);
+  ctx.moveTo(cx - 14, yBottom - 10); ctx.lineTo(cx + 14, yBottom - 10);
+  ctx.stroke();
+
+  ctx.fillStyle = "#FFD54F";
+  ctx.font = "800 11px sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("★", cx, yBottom - 16);
   ctx.restore();
 }
 
@@ -222,7 +271,7 @@ export class Worker {
 
   _normalizeCharacter(ch) {
     const raw = ch && typeof ch === "object" ? ch : {};
-    const id = raw.id || raw.archetypeId || "spear-scout";
+    const id = raw.id || raw.archetypeId || "bandana-waddle-dee";
     const slot = Number.isFinite(Number(raw.slot)) ? Number(raw.slot) : 0;
     const displayName = raw.displayName || id;
     const badge = raw.badge || (slot > 0 ? `#${String(slot).padStart(2, "0")}` : "#00");
@@ -248,36 +297,36 @@ export class Worker {
 
   workstationStandPoint() {
     if (this.desk) {
-      return { x: this.desk.x, y: this.desk.y + 16 };
+      return { x: this.desk.x - 28, y: this.desk.y + 12 };
     }
     if (this.pad) {
-      return { x: this.pad.x, y: this.pad.y - 4 };
+      return { x: this.pad.x, y: this.pad.y - 6 };
     }
-    // Beyond 30 active workers: deterministic non-overlapping meadow edge spot
+    // Beyond 30 active workers: deterministic non-overlapping Green Greens meadow edge spot
     const h = hashString(this.id);
     const col = h % 12;
     const row = Math.floor(h / 12) % 2;
     return {
       x: 78 + col * 58,
-      y: 696 - row * 22,
+      y: 700 - row * 22,
     };
   }
 
-  /* ---------- L-shaped pathfinding (never crosses desks) ------------ */
+  /* ---------- L-shaped pathfinding along Waddle Dee Town paths ------ */
   pathTo(tx, ty) {
     const pts = [];
     const aisleX = LAYOUT.aisleX;
     const startCorr = nearestCorridor(this.y);
     const endCorr = nearestCorridor(ty);
 
-    // Move out of current bay into nearest horizontal corridor, then to main aisle
+    // Move out of current stall/meadow lane into nearest corridor, then to cobblestone boulevard
     if (Math.abs(this.x - aisleX) > 36) {
       if (Math.abs(this.y - startCorr) > 8) {
         pts.push({ x: this.x, y: startCorr });
       }
       pts.push({ x: aisleX, y: startCorr });
     }
-    // Travel along the main aisle to the target corridor
+    // Travel along the main cobblestone boulevard to the target corridor
     if (Math.abs(endCorr - startCorr) > 8 || pts.length === 0) {
       pts.push({ x: aisleX, y: endCorr });
     }
@@ -407,7 +456,7 @@ export class Worker {
     this.office.ensureWorkstation(this);
     this.state = "failed";
 
-    // Pick nearest trash bin
+    // Pick nearest wooden star barrel
     let bin = LAYOUT.trashBins[0];
     let bestD = Math.hypot(bin.x - this.x, bin.y - this.y);
     for (const candidate of LAYOUT.trashBins) {
@@ -515,7 +564,7 @@ export class Worker {
       case "celebrating": {
         if (now >= this.celebrateUntil) {
           this.celebrateUntil = 0;
-          // Free workstation and allow standby promotion
+          // Free craft stall/pad and allow meadow standby promotion
           this.office.releaseWorkstation(this, true);
           this.restSpot = this.office.claimRestSpot(this.id);
           this.state = "rest_walk";
@@ -528,7 +577,7 @@ export class Worker {
         if (!this.moveStep(now, dt)) {
           this.state = "resting";
           this.bubble.mood = "dim";
-          if (!this.bubble.text) this.bubble.setText("Completed — taking a meadow nap!");
+          if (!this.bubble.text) this.bubble.setText("Completed — relaxing at Waddle Dee Café!");
         }
         break;
       }
@@ -601,18 +650,18 @@ export class Worker {
 
   seatPosition() {
     if (this.isSeatedAtDesk()) {
-      const deskSprite = getRoomSprite(this.desk.style);
-      const deskH = deskSprite ? deskSprite.h : 56;
+      const stallSprite = getTownSprite(this.desk.style);
+      const stallH = stallSprite ? stallSprite.h : 96;
       return {
         x: this.desk.x - 28,
-        y: this.desk.y - Math.max(18, Math.round(deskH * 0.34)),
+        y: this.desk.y - Math.max(10, Math.round(stallH * 0.14)),
         width: 56,
       };
     }
     if (this.pad && !this.isWalking() && ["working", "stalled", "failed_idle"].includes(this.state)) {
       return {
         x: this.pad.x,
-        y: this.pad.y - 6,
+        y: this.pad.y - 10,
         width: 50,
       };
     }
@@ -700,8 +749,8 @@ export class Worker {
     // Highlight halo when selected or hovered
     if (isHighlighted) {
       ctx.save();
-      ctx.fillStyle = "rgba(232, 93, 154, 0.22)";
-      ctx.strokeStyle = "#E85D9A";
+      ctx.fillStyle = "rgba(236, 92, 155, 0.24)";
+      ctx.strokeStyle = "#EC5C9B";
       ctx.lineWidth = 2.5;
       ctx.beginPath();
       ctx.ellipse(pos.x, pos.y - 3, pos.width * 0.48, 11, 0, 0, Math.PI * 2);
@@ -718,7 +767,7 @@ export class Worker {
       fallbackKey: this.character.id,
     });
 
-    // Draw compact nameplate for cloud-pad or resting workers (desk workers get desk nameplates)
+    // Draw compact nameplate for meadow star-pad or resting workers (stall workers get stall nameplates)
     if (!this.isSeatedAtDesk() && !walking && ["working", "stalled", "failed_idle", "resting"].includes(this.state)) {
       this._drawMicroTag(ctx, pos.x, pos.y + 4);
     }
@@ -751,8 +800,8 @@ export class Worker {
     const tw = Math.min(82, Math.max(38, ctx.measureText(label).width + 16));
     const x = Math.round(cx - tw / 2);
     const y = Math.round(yTop);
-    ctx.fillStyle = "rgba(255, 251, 246, 0.94)";
-    ctx.strokeStyle = "#C9B2CE";
+    ctx.fillStyle = "rgba(255, 252, 245, 0.95)";
+    ctx.strokeStyle = "#BFA282";
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.roundRect(x, y, tw, 15, 7);
@@ -760,17 +809,17 @@ export class Worker {
     ctx.stroke();
 
     const ledColors = {
-      working: "#28A979",
+      working: "#2BA874",
       stalled: "#D98218",
       failed_idle: "#D63B47",
       resting: "#4A95DC",
     };
-    ctx.fillStyle = ledColors[this.state] || "#E85D9A";
+    ctx.fillStyle = ledColors[this.state] || "#EC5C9B";
     ctx.beginPath();
     ctx.arc(x + 7, y + 7.5, 2.8, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = "#2B1F3A";
+    ctx.fillStyle = "#291D38";
     ctx.textBaseline = "middle";
     ctx.fillText(label, x + 13, y + 8);
     ctx.restore();
@@ -788,7 +837,7 @@ export class Worker {
     );
     this.bubble.draw(ctx, cx, h.x, h.y, now);
 
-    // Floating ZZZ while resting
+    // Floating ZZZ while resting on picnic blankets
     if (this.state === "resting" && this.zzz.length) {
       ctx.save();
       ctx.font = "800 16px 'Inter', sans-serif";
@@ -807,7 +856,7 @@ export class Worker {
       ctx.restore();
     }
 
-    // Crumpled paper toss arc into trash bin on failure
+    // Crumpled paper toss arc into wooden star barrel on failure
     if (this.throwAnim) {
       const t = Math.min(1, (now - this.throwAnim.t0) / THROW_MS);
       const { from, to } = this.throwAnim;
@@ -826,7 +875,7 @@ export class Worker {
   }
 }
 
-/* ======================================================= Star Coordinator */
+/* ====================================== Kirby — Warp Star Pavilion Leader */
 export class Coordinator {
   constructor() {
     this.meta = { ...DEFAULT_COORDINATOR };
@@ -851,7 +900,7 @@ export class Coordinator {
   nod(now) {
     this.nodUntil = now + 780;
     if (now > this.bubble.until && Math.random() < 0.65) {
-      this.bubble.cheer(now, 3200);
+      this.bubble.cheer(now, 3400);
     }
     this.sparkles = [];
     const count = prefersReducedMotion() ? 2 : 6;
@@ -891,24 +940,27 @@ export class Coordinator {
     const nodding = now < this.nodUntil;
     const reduced = prefersReducedMotion();
     const idleBob = reduced ? 0 : Math.sin(now / 580) * 1.6;
-    const nodDy = nodding && !reduced ? -Math.abs(Math.sin(((this.nodUntil - now) / 120))) * 6 : idleBob;
+    const nodDy = nodding && !reduced ? -Math.abs(Math.sin((this.nodUntil - now) / 120)) * 6 : idleBob;
     const frame = nodding ? FRAMES.CELEBRATE_HOP : FRAMES.IDLE_FRONT;
 
-    if (!drawRoomSprite(ctx, "boss_chair", LAYOUT.boss.x, LAYOUT.boss.chairBottom, { dy: nodDy * 0.3 })) {
-      drawFallbackChair(ctx, LAYOUT.boss.x, LAYOUT.boss.chairBottom);
+    // 1. Kirby's Warp Star Delivery Stand & Cottage Arch
+    if (!drawTownSprite(ctx, "kirby_pavilion", LAYOUT.boss.x, LAYOUT.boss.pavilionBottom)) {
+      drawFallbackKirbyPavilion(ctx, LAYOUT.boss.x, LAYOUT.boss.pavilionBottom);
     }
 
+    // 2. Star-trimmed plush cushion cleanly seated inside the pavilion
+    if (!drawTownSprite(ctx, "kirby_cushion", LAYOUT.boss.x, LAYOUT.boss.cushionBottom, { dy: nodDy * 0.25 })) {
+      drawFallbackKirbyCushion(ctx, LAYOUT.boss.x, LAYOUT.boss.cushionBottom);
+    }
+
+    // 3. Kirby sitting cleanly & visibly at the Warp Star Delivery Stand
     drawCharacterFrame(ctx, this.meta.sheetUrl, frame, LAYOUT.boss.x, LAYOUT.boss.bossBottom, {
       width: 66,
       dy: nodDy,
       fallbackKey: this.meta.id,
     });
 
-    if (!drawRoomSprite(ctx, "boss_desk_star", LAYOUT.boss.x, LAYOUT.boss.deskBottom)) {
-      drawFallbackBossDesk(ctx, LAYOUT.boss.x, LAYOUT.boss.deskBottom);
-    }
-
-    // Star-stamped delivered scroll inbox stack on the Coordinator desk
+    // 4. Star-stamped delivered scroll inbox stack on Kirby's stand counter
     if (deliveredPile > 0) {
       ctx.save();
       for (let i = 0; i < deliveredPile; i++) {
@@ -919,9 +971,8 @@ export class Coordinator {
         ctx.lineWidth = 1.2;
         ctx.fillRect(px, py, 28, 5);
         ctx.strokeRect(px, py, 28, 5);
-        // Tiny pink star seal on top scroll
         if (i === deliveredPile - 1) {
-          ctx.fillStyle = "#E85D9A";
+          ctx.fillStyle = "#EC5C9B";
           ctx.beginPath();
           ctx.arc(px + 14, py + 2.5, 2.2, 0, Math.PI * 2);
           ctx.fill();
@@ -930,13 +981,13 @@ export class Coordinator {
       ctx.restore();
     }
 
-    // Coordinator nameplate
+    // 5. ★ Kirby nameplate at base of Warp Star Pavilion
     ctx.save();
     const label = "★ " + this.meta.displayName;
     ctx.font = "800 11px 'Inter', sans-serif";
-    const tw = Math.max(78, ctx.measureText(label).width + 18);
+    const tw = Math.max(82, ctx.measureText(label).width + 20);
     const nx = Math.round(LAYOUT.boss.x - tw / 2);
-    const ny = LAYOUT.boss.deskBottom - 16;
+    const ny = LAYOUT.boss.pavilionBottom - 16;
     ctx.fillStyle = "#FFF4D9";
     ctx.strokeStyle = "#C84B84";
     ctx.lineWidth = 2;
@@ -944,13 +995,13 @@ export class Coordinator {
     ctx.roundRect(nx, ny, tw, 18, 9);
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = "#2B1F3A";
+    ctx.fillStyle = "#291D38";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(label, LAYOUT.boss.x, ny + 9.5);
     ctx.restore();
 
-    // Coordinator delivery sparkles
+    // 6. Delivery celebration sparkles
     for (const sp of this.sparkles) {
       const t = (now - sp.born) / sp.life;
       if (t >= 1) continue;
@@ -966,7 +1017,7 @@ export class Coordinator {
   }
 }
 
-/* ======================================================== Office Director */
+/* ============================================ Waddle Dee Town Director */
 export class Office {
   constructor() {
     this.workers = new Map();       // id -> Worker
@@ -1037,7 +1088,7 @@ export class Office {
 
   promoteStandbyToDesk() {
     if (!this.freeDesks.length) return;
-    // Find earliest active working worker currently on a cloud pad
+    // Promote earliest active working Star Ally currently on a meadow star pad to an open craft stall
     for (const candidate of this.workers.values()) {
       if (candidate.state === "working" && candidate.deskIdx < 0 && candidate.padIdx >= 0) {
         this.usedPads.delete(candidate.id);
@@ -1067,13 +1118,13 @@ export class Office {
         return { idx: i, ...LAYOUT.restSpots[i] };
       }
     }
-    // Overflow beyond 16 resting workers: tidy offset beside lounge edge
+    // Overflow beyond 16 resting Star Allies: tidy offset beside the picnic lawn edge
     const h = hashString(id);
     return {
       idx: -1,
       x: 902 + (h % 5) * 62,
       y: 696 - (Math.floor(h / 5) % 2) * 18,
-      kind: "cushion",
+      kind: "blanket",
     };
   }
 
@@ -1107,7 +1158,7 @@ export class Office {
     w.waypoints = [];
     w.alpha = 1;
     w.bubble.mood = "dim";
-    if (!w.bubble.text) w.bubble.setText("Completed — resting in the lounge");
+    if (!w.bubble.text) w.bubble.setText("Completed — relaxing at Waddle Dee Café!");
   }
 
   placeWorkingImmediately(w) {
@@ -1172,24 +1223,24 @@ export class Office {
   }
 
   draw(ctx, now) {
-    // 1. Star Coordinator zone (upper-right)
+    // 1. Kirby's Warp Star Pavilion (upper-right)
     this.coordinator.draw(ctx, now, this.deliveredPile);
 
-    // 2. Depth-sorted entities: desks, chairs, trash bins, workers
+    // 2. Depth-sorted entities: craft stalls, tree-stump stools, star barrels, and Star Allies
     const ents = [];
 
     for (const bin of LAYOUT.trashBins) {
       ents.push({
         y: bin.y,
         draw: () => {
-          if (!drawRoomSprite(ctx, "trash_bin", bin.x, bin.y)) {
-            drawFallbackTrashBin(ctx, bin.x, bin.y);
+          if (!drawTownSprite(ctx, "star_barrel", bin.x, bin.y)) {
+            drawFallbackStarBarrel(ctx, bin.x, bin.y);
           }
         },
       });
     }
 
-    // Draw all 8 alternating pink/mint desks so the room always feels cozy & populated
+    // Draw all 8 alternating berry-pink & mint-leaf Waddle Dee Town Craft Stalls
     for (let i = 0; i < LAYOUT.desks.length; i++) {
       const d = LAYOUT.desks[i];
       let occupant = null;
@@ -1200,35 +1251,42 @@ export class Office {
         }
       }
 
-      // Chair sits behind the worker beside the desk monitor
-      const deskSprite = getRoomSprite(d.style);
-      const deskH = deskSprite ? deskSprite.h : 56;
-      const chairY = d.y - Math.max(18, Math.round(deskH * 0.34));
+      const stallSprite = getTownSprite(d.style);
+      const stallH = stallSprite ? stallSprite.h : 96;
+      const seatY = d.y - Math.max(10, Math.round(stallH * 0.14));
 
-      ents.push({
-        y: chairY - 4,
-        draw: () => {
-          if (!drawRoomSprite(ctx, "chair_cloud", d.x - 28, chairY)) {
-            drawFallbackChair(ctx, d.x - 28, chairY);
-          }
-        },
-      });
-
-      // Desk surface with nameplate on front edge
+      // Craft stall drawn first at d.y
       ents.push({
         y: d.y,
         draw: () => {
-          if (!drawRoomSprite(ctx, d.style, d.x, d.y)) {
-            drawFallbackDesk(ctx, d.style, d.x, d.y);
-          }
-          if (occupant) {
-            this.drawDeskNameplate(ctx, occupant);
+          if (!drawTownSprite(ctx, d.style, d.x, d.y)) {
+            drawFallbackStall(ctx, d.style, d.x, d.y);
           }
         },
       });
+
+      // Tree-stump stool sits visibly on the left side of the stall right behind the seated character
+      ents.push({
+        y: d.y + 0.5,
+        draw: () => {
+          if (!drawTownSprite(ctx, "stump_stool", d.x - 28, seatY + 11)) {
+            drawFallbackStumpStool(ctx, d.x - 28, seatY + 11);
+          }
+        },
+      });
+
+      // Stall nameplate drawn cleanly on front-right edge of the stall counter
+      if (occupant) {
+        ents.push({
+          y: d.y + 1.5,
+          draw: () => {
+            this.drawDeskNameplate(ctx, occupant);
+          },
+        });
+      }
     }
 
-    // Workers (desk workers sit visibly beside their monitors, never buried behind screens)
+    // Star Allies (craft stall workers sort cleanly at stall.y + 1 so NEVER buried behind awnings/props)
     for (const w of this.workers.values()) {
       const highlighted = w.id === this.selectedId || w.id === this.hoveredId;
       if (w.isSeatedAtDesk()) {
@@ -1312,12 +1370,12 @@ export class Office {
     ctx.save();
     const label = w.name.length > 11 ? w.name.slice(0, 10) + "…" : w.name;
     ctx.font = "700 10.5px 'Inter','PingFang SC',sans-serif";
-    const tw = Math.min(118, Math.max(54, ctx.measureText(label).width + 20));
-    const x = Math.round(d.x - tw / 2);
+    const tw = Math.min(112, Math.max(54, ctx.measureText(label).width + 20));
+    const x = Math.round(d.x + 18 - tw / 2);
     const y = d.y - 12;
 
-    ctx.fillStyle = "#FFFBF6";
-    ctx.strokeStyle = d.style === "desk_pink" ? "#C84B84" : "#248C66";
+    ctx.fillStyle = "#FFFBF4";
+    ctx.strokeStyle = d.style === "stall_pink" ? "#C84B84" : "#248C66";
     ctx.lineWidth = 1.8;
     ctx.beginPath();
     ctx.roundRect(x, y, tw, 17, 8);
@@ -1325,23 +1383,23 @@ export class Office {
     ctx.stroke();
 
     const colors = {
-      working: "#28A979",
-      spawning: "#F5B731",
-      delivering: "#F5B731",
-      celebrating: "#E85D9A",
+      working: "#2BA874",
+      spawning: "#F5B82E",
+      delivering: "#F5B82E",
+      celebrating: "#EC5C9B",
       resting: "#4A95DC",
       stalled: "#D98218",
       failed: "#D63B47",
       failed_back: "#D63B47",
       failed_idle: "#D63B47",
-      recalled: "#28A979",
+      recalled: "#2BA874",
     };
     ctx.fillStyle = colors[w.state] || "#8C78A6";
     ctx.beginPath();
     ctx.arc(x + 8, y + 8.5, 3.2, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = "#2B1F3A";
+    ctx.fillStyle = "#291D38";
     ctx.textBaseline = "middle";
     ctx.fillText(label, x + 15, y + 9);
     ctx.restore();

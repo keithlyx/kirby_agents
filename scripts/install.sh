@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Cross-platform macOS / Linux installer & launcher for Dreamland Office
+# Cross-platform macOS / Linux installer & launcher for Kirby Agents
 set -euo pipefail
 
-PORT="${DREAMLAND_OFFICE_PORT:-8793}"
+PORT="${KIRBY_AGENTS_PORT:-8793}"
 DEMO=0
 AGENTS=30
 
@@ -24,7 +24,7 @@ if ! command -v node >/dev/null 2>&1; then
   exit 1
 fi
 
-LOG_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/dreamland-office"
+LOG_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/kirby-agents"
 mkdir -p "$LOG_DIR"
 LOG_FILE="$LOG_DIR/bridge-${PORT}.log"
 
@@ -33,18 +33,18 @@ if [[ "$DEMO" -eq 1 ]]; then
   ARGS+=("--demo" "--agents" "$AGENTS")
 fi
 
-echo "Starting Dreamland Office on http://127.0.0.1:${PORT}/ ..."
+echo "Starting Kirby Agents on http://127.0.0.1:${PORT}/ ..."
 nohup node "${ARGS[@]}" >"$LOG_FILE" 2>&1 &
 PID=$!
 
 for _ in $(seq 1 20); do
   sleep 0.25
   if curl -fsS "http://127.0.0.1:${PORT}/api/state" >/dev/null 2>&1; then
-    echo "Dreamland Office is LIVE (PID ${PID}) -> http://127.0.0.1:${PORT}/"
+    echo "Kirby Agents is LIVE (PID ${PID}) -> http://127.0.0.1:${PORT}/"
     echo "Logs: ${LOG_FILE}"
     exit 0
   fi
 done
 
-echo "Error: Dreamland Office failed to respond. Inspect ${LOG_FILE}" >&2
+echo "Error: Kirby Agents failed to respond. Inspect ${LOG_FILE}" >&2
 exit 1

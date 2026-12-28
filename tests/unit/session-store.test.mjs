@@ -25,7 +25,8 @@ test("spawnAgent assigns sticky character and emits spawn + snapshot payloads", 
 
   assert.equal(client.events.length, 1);
   assert.equal(client.events[0].type, "snapshot");
-  assert.equal(client.events[0].coordinator.id, "star-puff");
+  assert.equal(client.events[0].coordinator.id, "kirby");
+  assert.equal(client.events[0].coordinator.displayName, "Kirby");
 
   const a1 = store.spawnAgent({
     id: "ag-01",
@@ -35,12 +36,14 @@ test("spawnAgent assigns sticky character and emits spawn + snapshot payloads", 
   });
 
   assert.equal(a1.character.slot, 1);
-  assert.equal(a1.character.id, "spear-scout");
+  assert.equal(a1.character.id, "bandana-waddle-dee");
+  assert.equal(a1.character.displayName, "Bandana Waddle Dee");
 
   const spawnEv = client.events.find(e => e.type === "spawn");
   assert.ok(spawnEv);
   assert.equal(spawnEv.id, "ag-01");
-  assert.equal(spawnEv.character.id, "spear-scout");
+  assert.equal(spawnEv.character.id, "bandana-waddle-dee");
+  assert.equal(spawnEv.character.displayName, "Bandana Waddle Dee");
   assert.equal(spawnEv.character.badge, "#01");
 
   // Duplicate spawn is idempotent
@@ -56,7 +59,7 @@ test("spawnAgent assigns sticky character and emits spawn + snapshot payloads", 
 
   const snap = store.getSnapshot();
   assert.equal(snap.agents.length, 1);
-  assert.equal(snap.agents[0].character.id, "spear-scout");
+  assert.equal(snap.agents[0].character.id, "bandana-waddle-dee");
   assert.equal(snap.agents[0].task, "Verify 30 sprite sheets");
 });
 

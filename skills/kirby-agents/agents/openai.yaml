@@ -1,0 +1,5 @@
+interface:
+  display_name: "Kirby Agents"
+  short_description: "Live Waddle Dee Town pixel-art plaza for 30+ subagents"
+policy:
+  allow_implicit_invocation: true
