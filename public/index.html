@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kirby Agents — Waddle Dee Town Multi-Agent Stage</title>
+  <link rel="stylesheet" href="/css/kirby-agents.css">
+</head>
+<body>
+  <header id="topbar" class="topbar">
+    <div class="topbar-brand">
+      <span class="brand-emblem" aria-hidden="true">★</span>
+      <div class="brand-titles">
+        <h1>Kirby Agents</h1>
+        <span id="session-label" class="session-label" title="Active session">Connecting…</span>
+      </div>
+    </div>
+
+    <div class="topbar-controls">
+      <div class="session-picker">
+        <label class="sr-only" for="session-select">Active session</label>
+        <select id="session-select" class="control-select" aria-label="Switch root session">
+          <option value="">Live session</option>
+        </select>
+      </div>
+
+      <div id="replay-controls" class="replay-controls hidden" role="group" aria-label="Replay playback controls">
+        <button id="replay-toggle" type="button" class="btn-replay" aria-pressed="false">Pause</button>
+        <label class="sr-only" for="replay-speed">Replay speed</label>
+        <select id="replay-speed" class="control-select control-select-sm" aria-label="Replay speed">
+          <option value="0.5">0.5x</option>
+          <option value="1" selected>1x</option>
+          <option value="2">2x</option>
+          <option value="5">5x</option>
+          <option value="10">10x</option>
+          <option value="20">20x</option>
+          <option value="40">40x</option>
+        </select>
+      </div>
+
+      <div class="topbar-pills">
+        <span id="conn-pill" class="pill pill-warn" role="status" aria-live="polite">Connecting…</span>
+        <span id="agent-count" class="pill pill-count">0 agents</span>
+      </div>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <main id="stage-panel" class="stage-panel" aria-label="Kirby Agents Waddle Dee Town live stage">
+      <div id="stage-wrap" class="stage-wrap">
+        <canvas id="office-canvas" width="1280" height="720" aria-label="Kirby Agents Waddle Dee Town pixel-art stage"></canvas>
+
+        <div id="idle-hint" class="stage-overlay hidden" role="status">
+          <div class="overlay-card">
+            <h2>Waiting for Kirby Agents…</h2>
+            <p>Start a multi-agent task in Codex to watch Star Allies arrive in Waddle Dee Town, or launch a preview with <code>npm run demo:16</code>.</p>
+          </div>
+        </div>
+
+        <div id="offline-hint" class="stage-overlay hidden" role="alert">
+          <div class="overlay-card">
+            <h2>Bridge Disconnected</h2>
+            <p>Could not reach the local Kirby Agents bridge. Make sure <code>node server/server.mjs</code> is running, then reconnect.</p>
+            <button id="reload-btn" type="button" class="btn-primary">Reconnect</button>
+          </div>
+        </div>
+      </div>
+
+      <footer class="stage-footer">
+        <span>Click any character in Waddle Dee Town or the roster to inspect tasks &amp; live output</span>
+        <span id="coordinator-chip" class="coordinator-chip">Coordinator: Kirby</span>
+      </footer>
+    </main>
+
+    <section id="roster-panel" class="roster-panel" aria-labelledby="roster-heading">
+      <div class="roster-header">
+        <div class="roster-title-row">
+          <h2 id="roster-heading">Star Ally Roster</h2>
+          <span id="roster-summary" class="roster-summary">0 / 0</span>
+        </div>
+
+        <div class="roster-search-wrap">
+          <label class="sr-only" for="roster-search">Filter agents by name, character, or task</label>
+          <input
+            id="roster-search"
+            class="roster-search"
+            type="search"
+            placeholder="Search agent, Kirby character, or task…"
+            autocomplete="off"
+          >
+        </div>
+
+        <div class="roster-filters" role="group" aria-label="Filter agents by status">
+          <button type="button" class="filter-btn active" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="filter-btn" data-filter="working" aria-pressed="false">Working</button>
+          <button type="button" class="filter-btn" data-filter="completed" aria-pressed="false">Done</button>
+          <button type="button" class="filter-btn" data-filter="stalled" aria-pressed="false">Stalled</button>
+          <button type="button" class="filter-btn" data-filter="failed" aria-pressed="false">Failed</button>
+        </div>
+      </div>
+
+      <div id="agent-roster" class="agent-roster" role="list" aria-label="Active and completed agents"></div>
+    </section>
+  </div>
+
+  <aside
+    id="drawer"
+    class="drawer hidden"
+    role="dialog"
+    aria-modal="false"
+    aria-labelledby="drawer-name"
+  >
+    <div class="drawer-head">
+      <img id="drawer-portrait" class="drawer-portrait" src="" alt="" width="48" height="48">
+      <div class="drawer-title-group">
+        <div class="drawer-name-row">
+          <h2 id="drawer-name">—</h2>
+          <span id="drawer-status" class="status-pill st-working">—</span>
+        </div>
+        <span id="drawer-character" class="character-badge">—</span>
+      </div>
+      <button id="drawer-close" type="button" class="drawer-close" aria-label="Close agent details">×</button>
+    </div>
+
+    <div id="drawer-body" class="drawer-body">
+      <section class="drawer-section" aria-labelledby="drawer-task-heading">
+        <h3 id="drawer-task-heading">Assigned Task</h3>
+        <p id="drawer-task" class="drawer-task">—</p>
+      </section>
+
+      <section class="drawer-section drawer-history-section" aria-labelledby="drawer-history-heading">
+        <div class="drawer-section-head">
+          <h3 id="drawer-history-heading">Live Progress &amp; History</h3>
+          <span id="drawer-history-count" class="drawer-history-count">0 updates</span>
+        </div>
+        <div id="drawer-history" class="drawer-history" role="list" aria-live="polite"></div>
+      </section>
+    </div>
+  </aside>
+
+  <script type="module" src="/js/main.js"></script>
+</body>
+</html>

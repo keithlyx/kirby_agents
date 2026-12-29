@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "feat/**"]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Pillow for sprite verification
+        run: python3 -m pip install --quiet pillow
+
+      - name: Syntax check all JavaScript modules
+        run: npm run check
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Verify procedural sprite assets
+        run: npm run art:verify
+
+      - name: Run headless E2E matrix (1, 8, 16, 30 agents)
+        run: npm run test:e2e

@@ -1,0 +1,38 @@
+{
+  "name": "kirby-agents",
+  "version": "1.0.0",
+  "description": "Kirby Agents — a live Waddle Dee Town / Green Greens pixel-art world for visualizing 30+ parallel Codex/AI subagents in real time.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "bin": {
+    "kirby-agents": "./server/server.mjs",
+    "kirby-agents-mcp": "./server/mcp.mjs"
+  },
+  "scripts": {
+    "start": "node server/server.mjs --port 8793",
+    "demo": "node server/server.mjs --port 8792 --demo --agents 16",
+    "demo:8": "node server/server.mjs --port 8792 --demo --agents 8",
+    "demo:16": "node server/server.mjs --port 8792 --demo --agents 16",
+    "demo:30": "node server/server.mjs --port 8792 --demo --agents 30",
+    "check": "node scripts/check-syntax.mjs",
+    "test": "node --test tests/unit/*.test.mjs",
+    "test:e2e": "node tests/e2e/verify-kirby-agents.mjs",
+    "art:build": "python3 tools/draw_cast.py && python3 tools/draw_town_scene.py",
+    "art:verify": "python3 tools/verify_sprites.py",
+    "pack": "node scripts/pack-release.mjs"
+  },
+  "keywords": [
+    "codex",
+    "subagents",
+    "pixel-art",
+    "visualization",
+    "kirby",
+    "kirby-agents",
+    "waddle-dee-town",
+    "mcp",
+    "multi-agent"
+  ]
+}

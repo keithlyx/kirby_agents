@@ -1,0 +1,35 @@
+{
+  "name": "kirby-agents",
+  "version": "1.0.0",
+  "description": "Kirby Agents — a live Waddle Dee Town / Green Greens pixel-art plaza for visualizing 30+ parallel Codex subagents with Kirby at the Warp Star Pavilion, 24 canonical Kirby characters, 6 primary Kirby color variants, an accessible roster, and live task drawers.",
+  "author": {
+    "name": "keithlyx"
+  },
+  "license": "MIT",
+  "keywords": [
+    "subagents",
+    "pixel art",
+    "kirby",
+    "waddle dee town",
+    "green greens",
+    "visualization",
+    "real-time",
+    "multi-agent"
+  ],
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "Kirby Agents",
+    "shortDescription": "Watch 30+ subagents adventure and craft together in Waddle Dee Town Plaza",
+    "longDescription": "A cross-platform live pixel-art Waddle Dee Town / Green Greens visualizer that mirrors Codex subagents in real time: Kirby at Kirby's Warp Star Pavilion, 24 canonical Kirby characters first (Bandana Waddle Dee, Meta Knight, King Dedede, Magolor, Elfilin, and more), 6 primary Kirby color variants plus 8 Spray Paint Kirby overflow palettes, Craft Stalls, Star Meadow Pads, Waddle Dee Café rest spots, stall alerts, and a synchronized accessible roster & task history drawer.",
+    "developerName": "keithlyx",
+    "category": "Fun",
+    "capabilities": ["Interactive", "Read"],
+    "brandColor": "#ff85b3",
+    "defaultPrompt": [
+      "Open Kirby Agents to watch my subagents in Waddle Dee Town",
+      "Launch a 30-agent Kirby Agents demo"
+    ],
+    "screenshots": []
+  }
+}

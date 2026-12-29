@@ -1,0 +1,2 @@
+{"timestamp":"2026-12-28T11:00:02.000Z","type":"session_meta","payload":{"id":"55555555-5555-4555-8555-cccc55556666","session_id":"44444444-4444-4444-8444-444444444444","thread_source":"subagent","source":{"subagent":{"thread_spawn":{"parent_thread_id":"44444444-4444-4444-8444-444444444444","agent_path":"root/builder","agent_nickname":"Builder"}}},"timestamp":"2026-12-28T11:00:02.000Z"}}
+{"timestamp":"2026-12-28T11:00:05.000Z","type":"event_msg","payload":{"type":"agent_message","message":"Packaging beta build artifacts..."}}

@@ -1,0 +1,535 @@
+/* Kirby Agents — application boot, SSE client & reconnect manager,
+   REST API integration (/api/state, /api/sessions, /api/sessions/select, /api/replay),
+   Waddle Dee Town canvas interaction, render loop, and window.__officeDebug() hook. */
+
+import { LAYOUT, loadTownSprites } from "./sprites.js";
+import { Scene } from "./scene.js";
+import { Office } from "./actors.js";
+import { RosterController } from "./roster.js";
+
+const SSE_EVENT_TYPES = [
+  "snapshot",
+  "spawn",
+  "task",
+  "progress",
+  "output",
+  "state",
+  "session",
+  "reset",
+];
+
+function boot() {
+  const canvas = document.getElementById("office-canvas");
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  ctx.imageSmoothingEnabled = false;
+
+  const connPill = document.getElementById("conn-pill");
+  const sessionLabelEl = document.getElementById("session-label");
+  const agentCountEl = document.getElementById("agent-count");
+  const coordinatorChipEl = document.getElementById("coordinator-chip");
+  const sessionSelectEl = document.getElementById("session-select");
+  const replayControlsEl = document.getElementById("replay-controls");
+  const replayToggleBtn = document.getElementById("replay-toggle");
+  const replaySpeedSelect = document.getElementById("replay-speed");
+  const idleHintEl = document.getElementById("idle-hint");
+  const offlineHintEl = document.getElementById("offline-hint");
+  const reloadBtn = document.getElementById("reload-btn");
+
+  const office = new Office();
+  const scene = new Scene();
+  const roster = new RosterController(office);
+
+  const appState = {
+    sessionId: null,
+    sessionActive: false,
+    sessionLabel: "",
+    demo: false,
+    replay: { active: false, paused: false, speed: 1 },
+    sessions: [],
+    gotSnapshot: false,
+  };
+
+  /* -------------------------------------------------- Debug Inspection Hook */
+  window.__officeDebug = () => {
+    const agents = [...office.workers.values()].map((w) => ({
+      id: w.id,
+      name: w.name,
+      state: w.state,
+      slot: w.character?.slot ?? 0,
+      characterId: w.character?.id || "",
+      x: Math.round(w.x),
+      y: Math.round(w.y),
+      onDesk: w.deskIdx >= 0,
+      hasRestSpot: !!w.restSpot,
+      visible: w.alpha > 0 && w.x >= 0 && w.x <= LAYOUT.W && w.y >= 0 && w.y <= LAYOUT.H,
+    }));
+    return {
+      sessionLabel: appState.sessionLabel,
+      sessionActive: appState.sessionActive,
+      demo: appState.demo,
+      agentCount: office.workers.size,
+      rosterCount: roster.getVisibleCount(),
+      agents,
+    };
+  };
+
+  /* ------------------------------------------------------------- UI Helpers */
+  function setConn(cls, text) {
+    if (!connPill) return;
+    connPill.className = "pill " + cls;
+    connPill.textContent = text;
+  }
+
+  function updateReplayControls(replay) {
+    if (replay && typeof replay === "object") {
+      appState.replay = {
+        active: !!replay.active,
+        paused: !!replay.paused,
+        speed: Number(replay.speed) || 1,
+      };
+    } else if (replay === null) {
+      appState.replay = { active: false, paused: false, speed: 1 };
+    }
+    if (!replayControlsEl) return;
+    replayControlsEl.classList.toggle("hidden", !appState.replay.active);
+    if (replayToggleBtn) {
+      replayToggleBtn.textContent = appState.replay.paused ? "Resume" : "Pause";
+      replayToggleBtn.setAttribute("aria-pressed", String(appState.replay.paused));
+    }
+    if (replaySpeedSelect) {
+      const targetVal = String(appState.replay.speed);
+      if (![...replaySpeedSelect.options].some((o) => o.value === targetVal)) {
+        const opt = document.createElement("option");
+        opt.value = targetVal;
+        opt.textContent = `${targetVal}x`;
+        replaySpeedSelect.appendChild(opt);
+      }
+      replaySpeedSelect.value = targetVal;
+    }
+  }
+
+  function refreshChrome(meta = null) {
+    if (meta && typeof meta === "object") {
+      if (meta.sessionId !== undefined) appState.sessionId = meta.sessionId;
+      if (meta.sessionActive !== undefined) appState.sessionActive = !!meta.sessionActive;
+      if (meta.sessionLabel !== undefined) appState.sessionLabel = String(meta.sessionLabel || "");
+      if (meta.demo !== undefined) appState.demo = !!meta.demo;
+      if (meta.coordinator) {
+        office.coordinator.setMeta(meta.coordinator);
+      }
+      if ("replay" in meta) {
+        updateReplayControls(meta.replay);
+      }
+    }
+
+    const n = office.workers.size;
+    if (agentCountEl) {
+      agentCountEl.textContent = n === 1 ? "1 agent" : `${n} agents`;
+    }
+    if (sessionLabelEl) {
+      const lbl = appState.sessionLabel || (appState.demo ? "Kirby Agents Demo" : "Waiting for session");
+      sessionLabelEl.textContent = lbl;
+      sessionLabelEl.title = lbl;
+    }
+    if (coordinatorChipEl) {
+      coordinatorChipEl.textContent = `Coordinator: ${office.coordinator.meta.displayName}`;
+    }
+    if (meta) {
+      if (appState.replay.active) {
+        setConn("pill-ok", appState.replay.paused ? "Replay Paused" : `Replay ${appState.replay.speed}x`);
+      } else if (appState.demo) {
+        setConn("pill-ok", "Demo Mode");
+      } else if (appState.sessionActive) {
+        setConn("pill-ok", "Live");
+      } else {
+        setConn("pill-warn", "Standby");
+      }
+    }
+    if (idleHintEl) {
+      idleHintEl.classList.toggle("hidden", n > 0 || !appState.gotSnapshot);
+    }
+  }
+
+  /* --------------------------------------------------- Sessions & Replay API */
+  async function fetchSessions() {
+    if (!sessionSelectEl) return;
+    try {
+      const res = await fetch("/api/sessions", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      const list = Array.isArray(data.sessions) ? data.sessions : [];
+      const currentId = data.currentSessionId || appState.sessionId || "";
+      appState.sessions = list;
+
+      sessionSelectEl.replaceChildren();
+      if (list.length === 0) {
+        const opt = document.createElement("option");
+        opt.value = "";
+        opt.textContent = appState.demo ? "Synthetic Demo" : (appState.sessionLabel || "No sessions");
+        sessionSelectEl.appendChild(opt);
+        sessionSelectEl.disabled = true;
+        return;
+      }
+
+      for (const s of list) {
+        const opt = document.createElement("option");
+        opt.value = s.id;
+        const prefix = s.active ? "● " : "";
+        opt.textContent = `${prefix}${s.label || s.id}`;
+        if (s.id === currentId) opt.selected = true;
+        sessionSelectEl.appendChild(opt);
+      }
+      sessionSelectEl.disabled = list.length <= 1;
+    } catch {
+      // Non-fatal: bridge may still be connecting
+    }
+  }
+
+  async function selectSession(sessionId) {
+    if (!sessionId) return;
+    try {
+      await fetch("/api/sessions/select", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionId }),
+      });
+      await fetchInitialState();
+      await fetchSessions();
+    } catch {
+      // Ignore network hiccup; SSE will resync
+    }
+  }
+
+  async function sendReplayControl(payload) {
+    try {
+      const res = await fetch("/api/replay", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (res.ok) {
+        const data = await res.json().catch(() => null);
+        const nextReplay = data && (data.replay || data.status);
+        if (nextReplay) {
+          updateReplayControls(nextReplay);
+          refreshChrome({ replay: nextReplay });
+        }
+      }
+    } catch {
+      // Ignore network hiccup
+    }
+  }
+
+  if (sessionSelectEl) {
+    sessionSelectEl.addEventListener("change", () => {
+      selectSession(sessionSelectEl.value);
+    });
+  }
+
+  if (replayToggleBtn) {
+    replayToggleBtn.addEventListener("click", () => {
+      const action = appState.replay.paused ? "resume" : "pause";
+      appState.replay.paused = !appState.replay.paused;
+      updateReplayControls(appState.replay);
+      refreshChrome({ replay: appState.replay });
+      sendReplayControl({ action, speed: appState.replay.speed });
+    });
+  }
+
+  if (replaySpeedSelect) {
+    replaySpeedSelect.addEventListener("change", () => {
+      const speed = Number(replaySpeedSelect.value) || 1;
+      appState.replay.speed = speed;
+      updateReplayControls(appState.replay);
+      refreshChrome({ replay: appState.replay });
+      sendReplayControl({ action: "speed", speed });
+    });
+  }
+
+  /* --------------------------------------------------- Snapshot & Event Bus */
+  function applySnapshot(snap) {
+    if (!snap || typeof snap !== "object") return;
+    appState.gotSnapshot = true;
+    const prevSelected = roster.selectedAgentId;
+    office.reset();
+
+    if (snap.coordinator) {
+      office.coordinator.setMeta(snap.coordinator);
+    }
+
+    const agents = Array.isArray(snap.agents) ? snap.agents : [];
+    for (const a of agents) {
+      if (!a || !a.id) continue;
+      const w = office.spawn(a.id, a.name, a.character);
+      if (a.text) w.setText(a.text);
+      w.setTask(a.task || a.name);
+      w.setHistory(a.history || []);
+
+      if (a.state === "working" || a.state === "spawning" || a.state === "recalled") {
+        office.placeWorkingImmediately(w);
+      } else if (a.state === "stalled") {
+        office.placeStalledImmediately(w);
+      } else if (a.state === "failed" || a.state === "failed_idle") {
+        office.placeFailedImmediately(w);
+      } else if (a.state === "completed" || a.state === "resting" || a.state === "delivering" || a.state === "celebrating") {
+        office.placeRestingImmediately(w);
+      } else {
+        office.placeWorkingImmediately(w);
+      }
+    }
+
+    refreshChrome(snap);
+    roster.sync();
+
+    if (prevSelected && office.get(prevSelected)) {
+      roster.openDrawer(prevSelected, { moveFocus: false });
+    } else if (prevSelected) {
+      roster.closeDrawer(false);
+    }
+  }
+
+  function handleEvent(type, msg) {
+    if (!msg || typeof msg !== "object") return;
+    const evtType = type || msg.type;
+    const now = performance.now();
+
+    switch (evtType) {
+      case "snapshot": {
+        applySnapshot(msg);
+        fetchSessions();
+        break;
+      }
+
+      case "spawn": {
+        const a = msg.agent || msg;
+        if (!a.id) break;
+        const w = office.spawn(a.id, a.name, a.character);
+        w.setTask(a.task || a.name);
+        if (a.history) w.setHistory(a.history);
+        w.setText(a.text || "Arriving in Waddle Dee Town…", now);
+        refreshChrome();
+        roster.sync();
+        break;
+      }
+
+      case "task": {
+        const w = office.get(msg.id);
+        if (w) {
+          w.setTask(msg.task);
+          roster.sync();
+        }
+        break;
+      }
+
+      case "progress": {
+        const w = office.get(msg.id);
+        if (w) {
+          w.recoverIfStalled();
+          w.appendProgress(msg.text, now);
+          if (msg.text && !w.bubble.text) w.setText(msg.text, now);
+          roster.sync();
+        }
+        break;
+      }
+
+      case "output": {
+        const w = office.get(msg.id);
+        if (w) {
+          w.recoverIfStalled();
+          w.setText(msg.text, now);
+          roster.sync();
+        }
+        break;
+      }
+
+      case "state": {
+        const w = office.get(msg.id);
+        if (!w) break;
+        if (msg.character) w.updateCharacter(msg.character);
+        if (msg.summary || msg.text || msg.reason) {
+          w.setText(msg.summary || msg.text || msg.reason, now);
+        }
+
+        if (msg.state === "completed") {
+          w.onCompleted(now);
+        } else if (msg.state === "recalled" || msg.state === "working") {
+          if (w.state === "stalled") w.recoverIfStalled();
+          else w.onRecalled();
+        } else if (msg.state === "stalled") {
+          w.onStalled();
+        } else if (msg.state === "failed") {
+          w.onFailed(now);
+        } else if (msg.state === "resting") {
+          office.placeRestingImmediately(w);
+        }
+        refreshChrome();
+        roster.sync();
+        break;
+      }
+
+      case "session": {
+        refreshChrome(msg);
+        fetchSessions();
+        break;
+      }
+
+      case "reset": {
+        office.reset();
+        roster.closeDrawer(false);
+        refreshChrome();
+        roster.sync();
+        break;
+      }
+    }
+  }
+
+  async function fetchInitialState() {
+    try {
+      const res = await fetch("/api/state", { cache: "no-store" });
+      if (!res.ok) return;
+      const state = await res.json();
+      applySnapshot(state);
+    } catch {
+      // SSE reconnect flow will notify if server is unreachable
+    }
+  }
+
+  /* --------------------------------------------------- SSE Connection Loop */
+  let es = null;
+  let retries = 0;
+
+  function connectSSE() {
+    if (es) es.close();
+    es = new EventSource("/events");
+
+    es.onopen = () => {
+      retries = 0;
+      if (offlineHintEl) offlineHintEl.classList.add("hidden");
+    };
+
+    es.onerror = () => {
+      setConn("pill-err", "Disconnected");
+      retries += 1;
+      if (retries >= 4) {
+        if (offlineHintEl) offlineHintEl.classList.remove("hidden");
+        es.close();
+      }
+    };
+
+    // Handle unnamed default SSE messages carrying { type, ... }
+    es.onmessage = (ev) => {
+      let msg;
+      try { msg = JSON.parse(ev.data); } catch { return; }
+      handleEvent(msg.type, msg);
+    };
+
+    // Also handle named SSE events (event: snapshot / spawn / ...)
+    for (const evtName of SSE_EVENT_TYPES) {
+      es.addEventListener(evtName, (ev) => {
+        let msg;
+        try { msg = JSON.parse(ev.data); } catch { return; }
+        handleEvent(evtName, msg);
+      });
+    }
+  }
+
+  if (reloadBtn) {
+    reloadBtn.addEventListener("click", () => {
+      retries = 0;
+      if (offlineHintEl) offlineHintEl.classList.add("hidden");
+      setConn("pill-warn", "Reconnecting…");
+      fetchInitialState();
+      connectSSE();
+    });
+  }
+
+  /* --------------------------------------------------- Canvas Interactions */
+  function canvasPoint(ev) {
+    const r = canvas.getBoundingClientRect();
+    if (!r.width || !r.height) return null;
+    const scale = Math.min(r.width / LAYOUT.W, r.height / LAYOUT.H);
+    const left = r.left + (r.width - LAYOUT.W * scale) / 2;
+    const top = r.top + (r.height - LAYOUT.H * scale) / 2;
+    const x = (ev.clientX - left) / scale;
+    const y = (ev.clientY - top) / scale;
+    if (x < 0 || x > LAYOUT.W || y < 0 || y > LAYOUT.H) return null;
+    return { x, y };
+  }
+
+  canvas.addEventListener("click", (ev) => {
+    const pt = canvasPoint(ev);
+    if (!pt) {
+      roster.closeDrawer(false);
+      return;
+    }
+    const hit = office.hitTestWorker(pt.x, pt.y);
+    if (hit) {
+      roster.openDrawer(hit.id, { moveFocus: true });
+    } else {
+      roster.closeDrawer(false);
+    }
+  });
+
+  canvas.addEventListener("mousemove", (ev) => {
+    const pt = canvasPoint(ev);
+    const hit = pt ? office.hitTestWorker(pt.x, pt.y) : null;
+    office.hoveredId = hit ? hit.id : null;
+    canvas.style.cursor = hit ? "pointer" : "default";
+  });
+
+  canvas.addEventListener("mouseleave", () => {
+    office.hoveredId = null;
+    canvas.style.cursor = "default";
+  });
+
+  /* ------------------------------------------------------------ Render Loop */
+  let lastNow = performance.now();
+  let lastStateSync = 0;
+
+  function frame(now) {
+    const dt = Math.min(100, Math.max(0, now - lastNow));
+    lastNow = now;
+
+    office.update(now, dt);
+
+    ctx.clearRect(0, 0, LAYOUT.W, LAYOUT.H);
+    scene.draw(ctx, now);
+    office.draw(ctx, now);
+
+    // Periodically sync roster badges as workers transition locally (e.g. delivering -> celebrating -> resting)
+    if (now - lastStateSync > 400) {
+      lastStateSync = now;
+      roster.sync();
+    }
+
+    requestAnimationFrame(frame);
+  }
+
+  // Initial sunny pastel loading screen before Waddle Dee Town sprites settle
+  ctx.fillStyle = "#E6F6FF";
+  ctx.fillRect(0, 0, LAYOUT.W, LAYOUT.H);
+  ctx.fillStyle = "#291D38";
+  ctx.font = "700 18px 'Inter', sans-serif";
+  ctx.fillText("Opening Waddle Dee Town…", 44, 66);
+
+  // Start rendering immediately with graceful fallbacks while town sprites finish loading
+  scene.build();
+  requestAnimationFrame(frame);
+
+  loadTownSprites().then(() => {
+    scene.dirty = true;
+  });
+
+  fetchInitialState().finally(() => {
+    fetchSessions();
+    connectSSE();
+  });
+
+  // Periodically refresh session list when live
+  setInterval(() => {
+    if (!appState.demo) fetchSessions();
+  }, 15000);
+}
+
+boot();
