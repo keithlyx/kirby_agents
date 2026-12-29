@@ -39,21 +39,32 @@
       </div>
 
       <div class="topbar-pills">
+        <button id="layout-toggle" type="button" class="btn-ghost" title="Cycle layout: Auto split, Focus stage, or Roster grid" aria-label="Switch layout mode">
+          <span aria-hidden="true">⊞</span> <span id="layout-label">Auto</span>
+        </button>
+        <button id="inbox-btn" type="button" class="btn-ghost" aria-haspopup="dialog" aria-expanded="false">
+          <span aria-hidden="true">★</span> Inbox <span id="inbox-count" class="count-badge">0</span>
+        </button>
+        <button id="sound-toggle" type="button" class="btn-ghost" aria-pressed="false" title="Toggle completion and alert chimes">
+          <span aria-hidden="true">♪</span> <span id="sound-label">Muted</span>
+        </button>
         <span id="conn-pill" class="pill pill-warn" role="status" aria-live="polite">Connecting…</span>
         <span id="agent-count" class="pill pill-count">0 agents</span>
       </div>
     </div>
   </header>
 
-  <div class="workspace">
+  <div id="workspace" class="workspace" data-layout="auto">
     <main id="stage-panel" class="stage-panel" aria-label="Kirby Agents Waddle Dee Town live stage">
       <div id="stage-wrap" class="stage-wrap">
         <canvas id="office-canvas" width="1280" height="720" aria-label="Kirby Agents Waddle Dee Town pixel-art stage"></canvas>
 
+        <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+
         <div id="idle-hint" class="stage-overlay hidden" role="status">
           <div class="overlay-card">
             <h2>Waiting for Kirby Agents…</h2>
-            <p>Start a multi-agent task in Codex to watch Star Allies arrive in Waddle Dee Town, or launch a preview with <code>npm run demo:16</code>.</p>
+            <p>Start a multi-agent task in Codex, Antigravity, or OpenCode to watch Star Allies arrive in Waddle Dee Town, or preview with <code>npm run demo:16</code>.</p>
           </div>
         </div>
 
@@ -67,10 +78,20 @@
       </div>
 
       <footer class="stage-footer">
-        <span>Click any character in Waddle Dee Town or the roster to inspect tasks &amp; live output</span>
+        <span class="stage-hint">Click any character to inspect, or Kirby's Warp Star Pavilion for Inbox</span>
         <span id="coordinator-chip" class="coordinator-chip">Coordinator: Kirby</span>
       </footer>
     </main>
+
+    <div
+      id="split-resizer"
+      class="split-resizer"
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Resize stage and roster panes"
+      tabindex="0"
+      title="Drag to resize panes (double-click to reset)"
+    ></div>
 
     <section id="roster-panel" class="roster-panel" aria-labelledby="roster-heading">
       <div class="roster-header">
@@ -79,19 +100,27 @@
           <span id="roster-summary" class="roster-summary">0 / 0</span>
         </div>
 
+        <div id="collision-banner" class="collision-banner hidden" role="alert">
+          <button id="collision-toggle" type="button" class="collision-btn" aria-expanded="false">
+            <span aria-hidden="true">⚠</span> <span id="collision-summary">0 file conflicts</span>
+          </button>
+          <ul id="collision-list" class="collision-list hidden"></ul>
+        </div>
+
         <div class="roster-search-wrap">
-          <label class="sr-only" for="roster-search">Filter agents by name, character, or task</label>
+          <label class="sr-only" for="roster-search">Filter agents by name, character, harness, file, or task</label>
           <input
             id="roster-search"
             class="roster-search"
             type="search"
-            placeholder="Search agent, Kirby character, or task…"
+            placeholder="Search agent, harness, file, or task…"
             autocomplete="off"
           >
         </div>
 
         <div class="roster-filters" role="group" aria-label="Filter agents by status">
           <button type="button" class="filter-btn active" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="filter-btn filter-btn-attention" data-filter="attention" aria-pressed="false">Alerts <span id="attention-count" class="filter-count">0</span></button>
           <button type="button" class="filter-btn" data-filter="working" aria-pressed="false">Working</button>
           <button type="button" class="filter-btn" data-filter="completed" aria-pressed="false">Done</button>
           <button type="button" class="filter-btn" data-filter="stalled" aria-pressed="false">Stalled</button>
@@ -117,15 +146,55 @@
           <h2 id="drawer-name">—</h2>
           <span id="drawer-status" class="status-pill st-working">—</span>
         </div>
-        <span id="drawer-character" class="character-badge">—</span>
+        <div class="drawer-badge-row">
+          <span id="drawer-character" class="character-badge">—</span>
+          <span id="drawer-harness" class="harness-chip">codex</span>
+        </div>
       </div>
       <button id="drawer-close" type="button" class="drawer-close" aria-label="Close agent details">×</button>
     </div>
 
     <div id="drawer-body" class="drawer-body">
+      <section class="drawer-section" aria-labelledby="drawer-telemetry-heading">
+        <h3 id="drawer-telemetry-heading">Activity &amp; Context</h3>
+        <div class="telemetry-grid">
+          <div class="telemetry-stat">
+            <span class="telemetry-label">Activity</span>
+            <span id="drawer-activity" class="telemetry-value">—</span>
+          </div>
+          <div class="telemetry-stat">
+            <span class="telemetry-label">Elapsed</span>
+            <span id="drawer-elapsed" class="telemetry-value">—</span>
+          </div>
+          <div class="telemetry-stat telemetry-stat-wide">
+            <div class="telemetry-bar-head">
+              <span class="telemetry-label">Context / Tokens</span>
+              <span id="drawer-tokens" class="telemetry-value">0</span>
+            </div>
+            <div class="ctx-bar ctx-bar-lg" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="drawer-ctx-bar">
+              <div class="ctx-bar-fill" id="drawer-ctx-fill"></div>
+            </div>
+          </div>
+        </div>
+        <p id="drawer-tool" class="drawer-tool hidden"></p>
+        <div class="drawer-actions">
+          <button id="copy-output-btn" type="button" class="btn-action">Copy Output</button>
+          <button id="copy-error-btn" type="button" class="btn-action btn-action-danger hidden">Copy Error</button>
+          <button id="copy-resume-btn" type="button" class="btn-action hidden">Copy Resume Cmd</button>
+        </div>
+      </section>
+
       <section class="drawer-section" aria-labelledby="drawer-task-heading">
         <h3 id="drawer-task-heading">Assigned Task</h3>
         <p id="drawer-task" class="drawer-task">—</p>
+      </section>
+
+      <section id="drawer-files-section" class="drawer-section hidden" aria-labelledby="drawer-files-heading">
+        <div class="drawer-section-head">
+          <h3 id="drawer-files-heading">Files Touched</h3>
+          <span id="drawer-files-count" class="drawer-history-count">0</span>
+        </div>
+        <div id="drawer-files" class="file-chip-list"></div>
       </section>
 
       <section class="drawer-section drawer-history-section" aria-labelledby="drawer-history-heading">
@@ -135,6 +204,26 @@
         </div>
         <div id="drawer-history" class="drawer-history" role="list" aria-live="polite"></div>
       </section>
+    </div>
+  </aside>
+
+  <aside
+    id="inbox-drawer"
+    class="drawer inbox-drawer hidden"
+    role="dialog"
+    aria-modal="false"
+    aria-labelledby="inbox-heading"
+  >
+    <div class="drawer-head inbox-head">
+      <div class="inbox-emblem" aria-hidden="true">★</div>
+      <div class="drawer-title-group">
+        <h2 id="inbox-heading">Pavilion Deliverable Inbox</h2>
+        <span id="inbox-subtitle" class="character-badge inbox-subtitle">Completed &amp; failed outputs</span>
+      </div>
+      <button id="inbox-close" type="button" class="drawer-close" aria-label="Close deliverable inbox">×</button>
+    </div>
+    <div id="inbox-body" class="drawer-body">
+      <div id="inbox-list" class="inbox-list" role="list"></div>
     </div>
   </aside>
 

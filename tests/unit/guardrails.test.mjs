@@ -1,0 +1,52 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+
+import { checkFileGuardrails, stripJsComments } from "../../scripts/check-guardrails.mjs";
+
+test("stripJsComments strips line and block comments without breaking strings or line count", () => {
+  const src = [
+    "// NEVER uses innerHTML",
+    'const ok = "/* not a comment */";',
+    "/* block",
+    "   innerHTML comment */",
+    "const x = 1;",
+  ].join("\n");
+  const stripped = stripJsComments(src);
+  assert.equal(stripped.split("\n").length, src.split("\n").length);
+  assert.equal(stripped.includes("innerHTML"), false);
+  assert.equal(stripped.includes('"/* not a comment */"'), true);
+});
+
+test("checkFileGuardrails catches XSS sinks in public/js while allowing comments", () => {
+  const cleanWithComment = `// NEVER uses innerHTML; textContent only\nel.textContent = value;\n`;
+  assert.deepEqual(checkFileGuardrails("public/js/roster.js", cleanWithComment), []);
+
+  const badHtml = `export function render(el, v) {\n  el.innerHTML = v;\n  el.insertAdjacentHTML("beforeend", v);\n  eval("1+1");\n}\n`;
+  const hits = checkFileGuardrails("public/js/bad.js", badHtml);
+  assert.equal(hits.length, 3);
+  assert.ok(hits.every((h) => h.rule === "no-unsafe-dom-xss"));
+});
+
+test("checkFileGuardrails enforces client/server/adapter module boundaries", () => {
+  const clientImportingServer = `import { createSessionStore } from "../server/session-store.mjs";\nimport fs from "node:fs";\n`;
+  const clientHits = checkFileGuardrails("public/js/leak.js", clientImportingServer);
+  assert.equal(clientHits.length, 2);
+  assert.ok(clientHits.every((h) => h.rule === "client-server-boundary"));
+
+  const serverImportingClient = `import { Office } from "../public/js/actors.js";\n`;
+  const serverHits = checkFileGuardrails("server/leak.mjs", serverImportingClient);
+  assert.equal(serverHits.length, 1);
+  assert.equal(serverHits[0].rule, "server-client-boundary");
+
+  const adapterImportingServer = `import { startServer } from "../server.mjs";\n`;
+  const adapterHits = checkFileGuardrails("server/adapters/bad.mjs", adapterImportingServer);
+  assert.equal(adapterHits.length, 1);
+  assert.equal(adapterHits[0].rule, "adapter-boundary");
+});
+
+test("checkFileGuardrails flags debugger statements and TODO/FIXME/HACK markers", () => {
+  const messy = `export function run() {\n  // TODO: fix timing later\n  debugger;\n}\n`;
+  const hits = checkFileGuardrails("server/messy.mjs", messy);
+  const rules = hits.map((h) => h.rule).sort();
+  assert.deepEqual(rules, ["no-debugger", "no-workaround-markers"]);
+});

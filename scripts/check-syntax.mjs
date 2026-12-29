@@ -4,6 +4,8 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
+import { checkRepoGuardrails } from "./check-guardrails.mjs";
+
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dirs = ["server", "public/js", "scripts", "tests"];
 const files = [];
@@ -22,3 +24,13 @@ for (const file of files) {
   execFileSync(process.execPath, ["--check", file], { stdio: "inherit" });
 }
 console.log(`Syntax OK (${files.length} JS/MJS files verified)`);
+
+const violations = checkRepoGuardrails(root);
+if (violations.length > 0) {
+  console.error(`Guardrails FAILED (${violations.length} violation${violations.length === 1 ? "" : "s"}):`);
+  for (const v of violations) {
+    console.error(`  [${v.rule}] ${v.file}:${v.line} — ${v.message}`);
+  }
+  process.exit(1);
+}
+console.log("Guardrails OK (XSS-safe DOM, module boundaries, zero runtime deps, loopback CSP, lifecycle doc sync)");

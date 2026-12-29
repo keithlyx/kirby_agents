@@ -55,6 +55,11 @@ node server/server.mjs --replay path/to/rollout.jsonl --speed 20 --port 8792
 
 # Load a personal local custom sprite pack from ~/.kirby-agents/packs/<name>/
 node server/server.mjs --port 8793 --pack my-pack
+
+# Watch a specific harness (default: --harness auto watches Codex, Antigravity & OpenCode)
+node server/server.mjs --port 8793 --harness auto
+node server/server.mjs --port 8793 --harness antigravity
+node server/server.mjs --port 8793 --harness opencode
 ```
 
 ---
@@ -62,12 +67,14 @@ node server/server.mjs --port 8793 --pack my-pack
 ## Verification & Art Pipeline
 
 ```bash
-npm run check      # Syntax-check all JS/MJS modules
-npm test           # Run unit tests (cast allocator, session store, Codex JSONL adapter)
-npm run art:build  # Regenerate all 39 procedural pixel-art sprites + Waddle Dee Town assets (Python + Pillow)
-npm run art:verify # Verify RGBA dimensions, pose animations, and 30-permutation uniqueness
-npm run test:e2e   # Run headless Chrome CDP matrix (1, 8, 16, 30 agents × desktop & narrow sidebar)
-npm run pack       # Build versioned dist/kirby-agents-v1.0.0.tar.gz release tarball + SHA-256 checksum
+npm run check            # Syntax-check all JS/MJS modules + static security/boundary/doc-sync guardrails
+npm test                 # Run unit, guardrail, and seeded property-based state-machine/spatial tests
+npm run test:prop        # Run only the seeded property-based lifecycle & spatial collision fuzzer
+npm run art:build        # Regenerate all 39 procedural pixel-art sprites + Waddle Dee Town assets (Python + Pillow)
+npm run art:verify       # Verify RGBA dimensions, pose animations, and 30-permutation uniqueness
+npm run verify:cli -- doctor --agents 30   # Targeted Chrome CDP verification CLI (doctor|state|filter|click-agent|invariants|screenshot)
+npm run test:e2e         # Run headless Chrome CDP matrix (1, 8, 16, 30 agents × desktop & narrow sidebar + UI fuzz)
+npm run pack             # Build versioned dist/kirby-agents-v1.0.0.tar.gz release tarball + SHA-256 checksum
 ```
 
 ---

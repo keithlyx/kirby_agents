@@ -19,6 +19,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import { classifyToolActivity } from "../lifecycle-spec.mjs";
+
 export const SESSION_META_READ_BYTES = 262144; // 256KB
 export const FORK_TOLERANCE_MS = 2000;
 
@@ -317,6 +319,51 @@ export function createCodexJsonlAdapter({
       return;
     }
 
+    if (rec.type === "response_item" && (p.type === "function_call" || p.type === "custom_tool_call")) {
+      const toolName = String(p.name || p.tool || "");
+      let args = {};
+      try {
+        args = typeof p.arguments === "string" ? JSON.parse(p.arguments || "{}") : (p.arguments || p.input || {});
+      } catch {
+        args = {};
+      }
+      const files = [];
+      for (const key of ["path", "file_path", "filePath", "target_file", "file"]) {
+        if (typeof args?.[key] === "string" && args[key].trim()) files.push(args[key].trim());
+      }
+      if (Array.isArray(args?.paths)) {
+        for (const item of args.paths) {
+          if (typeof item === "string" && item.trim()) files.push(item.trim());
+        }
+      }
+      store.updateAgentTelemetry(agent.id, {
+        harness: "codex",
+        activity: classifyToolActivity(toolName),
+        lastTool: toolName,
+        files,
+      }, { now: recordAt });
+      return;
+    }
+
+    if (rec.type === "event_msg" && p.type === "token_count" && p.info) {
+      const usage = p.info.total_token_usage || p.info.last_token_usage;
+      if (usage && typeof usage === "object") {
+        store.updateAgentTelemetry(agent.id, {
+          harness: "codex",
+          tokens: {
+            mode: p.info.total_token_usage ? "set" : "add",
+            input: Number(usage.input_tokens || 0),
+            output: Number(usage.output_tokens || 0),
+            cached: Number(usage.cached_input_tokens || 0),
+            total: Number(usage.total_tokens || 0),
+            contextLimit: Number(p.info.model_context_window || 128000),
+            estimated: false,
+          },
+        }, { now: recordAt });
+      }
+      return;
+    }
+
     if (p.type === "sub_agent_activity") {
       onActivity(p);
       return;
@@ -370,6 +417,10 @@ export function createCodexJsonlAdapter({
       name,
       threadId: id,
       state: "working",
+      activity: "thinking",
+      harness: "codex",
+      sessionPath: info.file,
+      resumeCommand: `codex resume ${id}`,
       text: "Starting work...",
       task: name,
     });

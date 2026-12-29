@@ -81,7 +81,9 @@ stateDiagram-v2
     celebrating --> rest_walk : celebratory hop complete
     rest_walk --> resting : claimed Waddle Dee Café rest spot (ZZZ)
     resting --> recalled : state=recalled
-    failed --> failed_idle : paper toss -> slumped pose
+    failed --> failed_back : star barrel paper toss complete
+    failed_back --> failed_idle : returned to Craft Stall or Star Meadow Pad (slumped)
+    failed_back --> recalled : state=recalled
     failed_idle --> recalled : state=recalled
     recalled --> working : returned to Craft Stall or Star Meadow Pad
 ```

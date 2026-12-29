@@ -387,11 +387,48 @@ export function createDemoSwarmAdapter({
     const plan = initialStatePlan(count);
     const now = Date.now();
 
+    const harnesses = ["codex", "antigravity", "opencode"];
+    const demoActivities = ["reading", "editing", "running", "thinking"];
+    const demoTools = {
+      reading: "view_file server/session-store.mjs",
+      editing: "replace_file_content public/js/roster.js",
+      running: "npm test",
+      thinking: "plan architecture",
+    };
+    const demoFiles = [
+      "server/session-store.mjs",
+      "server/server.mjs",
+      "public/js/roster.js",
+      "public/js/main.js",
+      "public/js/actors.js",
+      "public/css/kirby-agents.css",
+      "scripts/verify-cli.mjs",
+      "tests/unit/state-machine.prop.test.mjs",
+    ];
+
     for (let i = 0; i < count; i++) {
       const role = roleForIndex(i);
       const id = `demo-${String(i + 1).padStart(2, "0")}`;
       const targetState = plan[i];
-      const baseTime = now - (count - i) * 1800;
+      const baseTime = now - (count - i) * 18000 - 12000;
+      const harness = harnesses[i % harnesses.length];
+      const activity = targetState === "completed" ? "done"
+        : targetState === "failed" ? "error"
+          : targetState === "stalled" ? "waiting"
+            : demoActivities[i % demoActivities.length];
+      const contextLimit = harness === "codex" ? 128000 : 200000;
+      const inputTok = 14000 + ((i * 19731) % Math.floor(contextLimit * 0.72));
+      const outputTok = 2200 + ((i * 3197) % 14000);
+      const primaryFile = demoFiles[i % demoFiles.length];
+      // Seed one intentional overlap between the first two active workers so File-Collision Radar is demoable
+      const filesTouched = (count >= 4 && i === 2)
+        ? ["server/session-store.mjs", primaryFile]
+        : [primaryFile, demoFiles[(i + 3) % demoFiles.length]];
+      const resumeCommand = harness === "antigravity"
+        ? `agy --conversation demo-conv-${String(i + 1).padStart(2, "0")}`
+        : harness === "opencode"
+          ? `opencode -s ses_demo_${String(i + 1).padStart(2, "0")}`
+          : `codex resume demo-thread-${String(i + 1).padStart(2, "0")}`;
 
       store.spawnAgent({
         id,
@@ -399,6 +436,12 @@ export function createDemoSwarmAdapter({
         threadId: `demo-thread-${String(i + 1).padStart(2, "0")}`,
         task: role.task,
         state: "working",
+        activity,
+        harness,
+        lastTool: demoTools[activity] || "",
+        resumeCommand,
+        tokens: { input: inputTok, output: outputTok, cached: Math.round(inputTok * 0.35), total: inputTok + outputTok, contextLimit },
+        filesTouched,
         text: role.lines[0],
         spawnedAt: baseTime,
         lastActivityAt: baseTime,
@@ -418,6 +461,7 @@ export function createDemoSwarmAdapter({
         cursors.set(id, { role, lineIndex: 2, cycle: 1 });
       } else if (targetState === "stalled") {
         store.setAgentState(id, "stalled", {
+          activity: "waiting",
           lastActivityAt: now - 360000,
         });
         cursors.set(id, { role, lineIndex: 1, cycle: 1 });
@@ -444,6 +488,7 @@ export function createDemoSwarmAdapter({
       const line = role.lines[cursor.lineIndex % role.lines.length];
       cursor.lineIndex++;
       store.pushAgentText(id, `Recovered: ${line}`, { source: "demo" });
+      store.updateAgentTelemetry(id, { activity: "running", lastTool: "npm test" });
       return;
     }
 
@@ -452,6 +497,7 @@ export function createDemoSwarmAdapter({
       store.recallAgent(id);
       cursor.cycle++;
       store.pushAgentText(id, `Retrying pass #${cursor.cycle}: applying fix...`, { source: "demo" });
+      store.updateAgentTelemetry(id, { activity: "editing", lastTool: "apply_patch" });
       return;
     }
 
@@ -461,6 +507,7 @@ export function createDemoSwarmAdapter({
       cursor.cycle++;
       cursor.lineIndex = 0;
       store.pushAgentText(id, `Follow-up pass #${cursor.cycle}: ${role.lines[0]}`, { source: "demo" });
+      store.updateAgentTelemetry(id, { activity: "reading", lastTool: "rg --files" });
       cursor.lineIndex = 1;
       return;
     }
@@ -468,8 +515,13 @@ export function createDemoSwarmAdapter({
     // Active working agent
     if (cursor.lineIndex < role.lines.length) {
       const line = role.lines[cursor.lineIndex];
+      const nextAct = ["reading", "editing", "running"][cursor.lineIndex % 3];
       cursor.lineIndex++;
       store.pushAgentText(id, line, { source: "demo" });
+      store.updateAgentTelemetry(id, {
+        activity: nextAct,
+        tokens: { mode: "add", input: 950, output: 420, cached: 300 },
+      });
       return;
     }
 

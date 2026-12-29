@@ -245,6 +245,18 @@ export class Worker {
     this.history = [];
     this.lastOutputAt = performance.now();
 
+    // Practical telemetry fields
+    this.activity = "thinking";
+    this.harness = "codex";
+    this.lastTool = "";
+    this.lastError = "";
+    this.sessionPath = null;
+    this.resumeCommand = "";
+    this.tokens = { input: 0, output: 0, cached: 0, total: 0, contextLimit: 128000, estimated: false };
+    this.filesTouched = [];
+    this.spawnedAt = Date.now();
+    this.completedAt = null;
+
     this.bobT = Math.random() * 1200;
     this.walkFrame = 0;
     this.lastWalkFrame = 0;
@@ -396,6 +408,33 @@ export class Worker {
     return true;
   }
 
+  applyTelemetry(data) {
+    if (!data || typeof data !== "object") return;
+    if (data.activity) this.activity = String(data.activity);
+    if (data.harness) this.harness = String(data.harness);
+    if (data.lastTool !== undefined) this.lastTool = String(data.lastTool || "");
+    if (data.lastError !== undefined) this.lastError = String(data.lastError || "");
+    if (data.sessionPath !== undefined) this.sessionPath = data.sessionPath || null;
+    if (data.resumeCommand !== undefined) this.resumeCommand = String(data.resumeCommand || "");
+    if (Number.isFinite(Number(data.spawnedAt))) this.spawnedAt = Number(data.spawnedAt);
+    if (data.completedAt === null || Number.isFinite(Number(data.completedAt))) {
+      this.completedAt = data.completedAt === null ? null : Number(data.completedAt);
+    }
+    if (data.tokens && typeof data.tokens === "object") {
+      this.tokens = {
+        input: Number(data.tokens.input) || 0,
+        output: Number(data.tokens.output) || 0,
+        cached: Number(data.tokens.cached) || 0,
+        total: Number(data.tokens.total) || 0,
+        contextLimit: Number(data.tokens.contextLimit) || 128000,
+        estimated: Boolean(data.tokens.estimated),
+      };
+    }
+    if (Array.isArray(data.filesTouched)) {
+      this.filesTouched = data.filesTouched.filter((f) => typeof f === "string" && f);
+    }
+  }
+
   recoverIfStalled() {
     if (this.state === "stalled") {
       this.state = "working";
@@ -406,7 +445,7 @@ export class Worker {
   }
 
   onStalled() {
-    if (["delivering", "celebrating", "rest_walk", "resting", "failed", "failed_back", "failed_idle"].includes(this.state)) {
+    if (["stalled", "delivering", "celebrating", "rest_walk", "resting", "failed", "failed_back", "failed_idle"].includes(this.state)) {
       return;
     }
     this.state = "stalled";
@@ -417,7 +456,7 @@ export class Worker {
   }
 
   onCompleted(now) {
-    if (["delivering", "celebrating", "rest_walk", "resting"].includes(this.state)) return;
+    if (["delivering", "celebrating", "rest_walk", "resting", "failed", "failed_back", "failed_idle"].includes(this.state)) return;
     this.bubble.mood = "normal";
     this.state = "delivering";
     this.presentUntil = 0;
@@ -1029,6 +1068,8 @@ export class Office {
     this.restSpotOwners = new Map(); // spotIdx -> id
     this.deliveryQueue = [];
     this.deliveredPile = 0;
+    this.deliverablesCount = 0;
+    this.collidingAgentIds = new Set();
     this.selectedId = null;
     this.hoveredId = null;
   }
@@ -1162,6 +1203,9 @@ export class Office {
   }
 
   placeWorkingImmediately(w) {
+    this.releaseRestSpot(w.id);
+    w.restSpot = null;
+    this.ensureWorkstation(w);
     const home = w.workstationStandPoint();
     w.state = "working";
     w.x = home.x;
@@ -1172,6 +1216,9 @@ export class Office {
   }
 
   placeStalledImmediately(w) {
+    this.releaseRestSpot(w.id);
+    w.restSpot = null;
+    this.ensureWorkstation(w);
     const home = w.workstationStandPoint();
     w.state = "stalled";
     w.x = home.x;
@@ -1182,6 +1229,9 @@ export class Office {
   }
 
   placeFailedImmediately(w) {
+    this.releaseRestSpot(w.id);
+    w.restSpot = null;
+    this.ensureWorkstation(w);
     const home = w.workstationStandPoint();
     w.state = "failed_idle";
     w.x = home.x;
@@ -1204,6 +1254,8 @@ export class Office {
     this.restSpotOwners.clear();
     this.deliveryQueue.length = 0;
     this.deliveredPile = 0;
+    this.deliverablesCount = 0;
+    this.collidingAgentIds.clear();
   }
 
   anyWorking() {
@@ -1362,21 +1414,44 @@ export class Office {
     }
 
     this.coordinator.drawBubble(ctx, now);
+
+    // Subtle inbox count pill on Kirby's Warp Star Pavilion when deliverables exist
+    if (this.deliverablesCount > 0) {
+      ctx.save();
+      const label = `★ ${this.deliverablesCount}`;
+      ctx.font = "800 10.5px 'Inter', sans-serif";
+      const pw = Math.max(36, ctx.measureText(label).width + 14);
+      const px = Math.round(LAYOUT.boss.x + 76 - pw / 2);
+      const py = LAYOUT.boss.pavilionBottom - 122;
+      ctx.fillStyle = "#B42265";
+      ctx.strokeStyle = "#FFFDF7";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(px, py, pw, 19, 9.5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#FFFFFF";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(label, px + pw / 2, py + 10);
+      ctx.restore();
+    }
   }
 
   drawDeskNameplate(ctx, w) {
     const d = w.desk;
     if (!d) return;
     ctx.save();
+    const hasCollision = this.collidingAgentIds.has(w.id);
     const label = w.name.length > 11 ? w.name.slice(0, 10) + "…" : w.name;
     ctx.font = "700 10.5px 'Inter','PingFang SC',sans-serif";
-    const tw = Math.min(112, Math.max(54, ctx.measureText(label).width + 20));
+    const tw = Math.min(118, Math.max(54, ctx.measureText(label).width + (hasCollision ? 30 : 20)));
     const x = Math.round(d.x + 18 - tw / 2);
     const y = d.y - 12;
 
-    ctx.fillStyle = "#FFFBF4";
-    ctx.strokeStyle = d.style === "stall_pink" ? "#C84B84" : "#248C66";
-    ctx.lineWidth = 1.8;
+    ctx.fillStyle = hasCollision ? "#FFF3CC" : "#FFFBF4";
+    ctx.strokeStyle = hasCollision ? "#D98218" : (d.style === "stall_pink" ? "#C84B84" : "#248C66");
+    ctx.lineWidth = hasCollision ? 2.2 : 1.8;
     ctx.beginPath();
     ctx.roundRect(x, y, tw, 17, 8);
     ctx.fill();
@@ -1401,8 +1476,14 @@ export class Office {
 
     ctx.fillStyle = "#291D38";
     ctx.textBaseline = "middle";
-    ctx.fillText(label, x + 15, y + 9);
+    ctx.fillText(hasCollision ? `${label} !` : label, x + 15, y + 9);
     ctx.restore();
+  }
+
+  hitTestPavilion(px, py) {
+    const bx = LAYOUT.boss.x;
+    const bottom = LAYOUT.boss.pavilionBottom;
+    return px >= bx - 122 && px <= bx + 122 && py >= bottom - 140 && py <= bottom + 8;
   }
 
   hitTestWorker(px, py) {

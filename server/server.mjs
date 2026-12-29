@@ -19,7 +19,8 @@ import { fileURLToPath } from "node:url";
 import { createCastAllocator } from "./cast-allocator.mjs";
 import { loadSpritePack } from "./pack-loader.mjs";
 import { createSessionStore } from "./session-store.mjs";
-import { createCodexJsonlAdapter } from "./adapters/codex-jsonl.mjs";
+import { createMultiHarnessAdapter } from "./adapters/multi-harness.mjs";
+import { defaultOpenCodeDir } from "./adapters/opencode.mjs";
 import { createDemoSwarmAdapter } from "./adapters/demo-swarm.mjs";
 import { createReplayAdapter } from "./adapters/replay.mjs";
 
@@ -65,7 +66,10 @@ export function parseArgs(argv = []) {
     agents: Number(opt("agents", 16)),
     replay: opt("replay", null),
     speed: Number(opt("speed", 20)),
+    harness: String(opt("harness", "auto")),
     sessionsDir: opt("sessions-dir", path.join(os.homedir(), ".codex", "sessions")),
+    antigravityDir: opt("antigravity-dir", null),
+    opencodeDir: opt("opencode-dir", defaultOpenCodeDir()),
     stallMinutes: Number(opt("stall-minutes", 5)),
     pack: opt("pack", null),
     packDir: opt("pack-dir", null),
@@ -207,7 +211,10 @@ export async function startServer(options = {}) {
     agents = 16,
     replay = null,
     speed = 20,
+    harness = "auto",
     sessionsDir = path.join(os.homedir(), ".codex", "sessions"),
+    antigravityDir = null,
+    opencodeDir = defaultOpenCodeDir(),
     stallMinutes = 5,
     pack = null,
     packDir = null,
@@ -232,7 +239,7 @@ export async function startServer(options = {}) {
   });
 
   let mode = "live";
-  let codexAdapter = null;
+  let liveAdapter = null;
   let demoAdapter = null;
   let replayAdapter = null;
   let activeAdapter = null;
@@ -247,8 +254,14 @@ export async function startServer(options = {}) {
     activeAdapter = replayAdapter;
   } else {
     mode = "live";
-    codexAdapter = createCodexJsonlAdapter({ store, sessionsDir });
-    activeAdapter = codexAdapter;
+    liveAdapter = createMultiHarnessAdapter({
+      store,
+      harness,
+      sessionsDir,
+      antigravityDir,
+      opencodeDir,
+    });
+    activeAdapter = liveAdapter;
   }
 
   const server = http.createServer(async (req, res) => {
@@ -292,12 +305,27 @@ export async function startServer(options = {}) {
       return;
     }
 
+    if (method === "GET" && pathname === "/api/deliverables") {
+      sendJson(res, 200, {
+        deliverables: store.getDeliverables(),
+        collisions: store.getFileCollisions(),
+      });
+      return;
+    }
+
+    if (method === "GET" && pathname === "/api/collisions") {
+      sendJson(res, 200, { collisions: store.getFileCollisions() });
+      return;
+    }
+
     if (method === "GET" && pathname === "/api/sessions") {
-      if (codexAdapter) {
+      if (liveAdapter) {
         sendJson(res, 200, {
-          sessions: codexAdapter.listRootSessions(),
-          currentSessionId: codexAdapter.getCurrentSessionId(),
+          sessions: liveAdapter.listRootSessions(),
+          currentSessionId: liveAdapter.getCurrentSessionId(),
+          currentHarness: liveAdapter.getCurrentHarness(),
           mode,
+          harness,
         });
         return;
       }
@@ -319,7 +347,7 @@ export async function startServer(options = {}) {
     }
 
     if (method === "POST" && pathname === "/api/sessions/select") {
-      if (!codexAdapter) {
+      if (!liveAdapter) {
         sendJson(res, 400, { ok: false, error: "Session switching is only available in live mode" });
         return;
       }
@@ -335,14 +363,14 @@ export async function startServer(options = {}) {
         sendJson(res, 400, { ok: false, error: "Missing sessionId" });
         return;
       }
-      const result = codexAdapter.selectRootSession(targetId);
+      const result = liveAdapter.selectRootSession(targetId);
       if (!result.ok) {
         sendJson(res, 404, result);
         return;
       }
       sendJson(res, 200, {
         ...result,
-        currentSessionId: codexAdapter.getCurrentSessionId(),
+        currentSessionId: liveAdapter.getCurrentSessionId(),
         snapshot: store.getSnapshot(),
       });
       return;

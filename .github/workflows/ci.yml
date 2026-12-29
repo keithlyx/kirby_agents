@@ -25,14 +25,14 @@ jobs:
       - name: Install Pillow for sprite verification
         run: python3 -m pip install --quiet pillow
 
-      - name: Syntax check all JavaScript modules
+      - name: Syntax check & static guardrails
         run: npm run check
 
-      - name: Run unit tests
+      - name: Run unit, guardrail, and property-based tests
         run: npm test
 
       - name: Verify procedural sprite assets
         run: npm run art:verify
 
-      - name: Run headless E2E matrix (1, 8, 16, 30 agents)
+      - name: Run headless E2E matrix & UI invariant fuzzing (1, 8, 16, 30 agents)
         run: npm run test:e2e
