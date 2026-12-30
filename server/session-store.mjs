@@ -16,12 +16,14 @@ import {
   MAX_FILES_TOUCHED,
   isValidServerTransition,
   normalizeTouchedPath,
+  redactPath,
+  redactText,
 } from "./lifecycle-spec.mjs";
 
 /**
  * @typedef {"working" | "stalled" | "completed" | "resting" | "failed" | "failed_idle"} AgentServerState
  * @typedef {"idle" | "thinking" | "reading" | "editing" | "running" | "waiting" | "done" | "error"} AgentActivity
- * @typedef {"codex" | "antigravity" | "opencode" | "demo" | "replay"} AgentHarness
+ * @typedef {"codex" | "antigravity" | "opencode" | "claude-code" | "gemini-cli" | "hook" | "demo" | "replay"} AgentHarness
  * @typedef {{ input: number, output: number, cached: number, total: number, contextLimit: number, estimated?: boolean }} TokenStats
  * @typedef {{
  *   slot: number,
@@ -40,6 +42,9 @@ import {
  *   state: AgentServerState,
  *   activity: AgentActivity,
  *   harness: AgentHarness,
+ *   project: string,
+ *   needsApproval: boolean,
+ *   approvalPrompt: string,
  *   text: string,
  *   task: string,
  *   history: string[],
@@ -52,6 +57,7 @@ import {
  *   resumeCommand: string,
  *   tokens: TokenStats,
  *   filesTouched: string[],
+ *   editingFiles: string[],
  *   character: CharacterAssignment | null,
  * }} SerializedAgent
  */
@@ -72,12 +78,15 @@ export function createSessionStore({
   outputThrottleMs = 450,
   maxText = 2400,
   maxDeliverables = 100,
+  redact = false,
+  onAlert = null,
 } = {}) {
   const agents = new Map();
   const deliverables = [];
   const sseClients = new Set();
   const lastOutputPush = new Map();
   const lastTelemetryPush = new Map();
+  const seenCollisionKeys = new Set();
 
   let sessionId = null;
   let sessionActive = false;
@@ -85,6 +94,24 @@ export function createSessionStore({
   let demo = false;
   let replay = null;
   let seq = 0;
+
+  function maybeText(val, placeholder = "[redacted]") {
+    return redact ? redactText(val, placeholder) : val;
+  }
+
+  function maybePath(val) {
+    return redact ? redactPath(val) : val;
+  }
+
+  function emitAlert(type, agent, detail = "") {
+    if (demo || typeof onAlert !== "function") return;
+    try {
+      const safeDetail = redact ? "" : String(detail || "");
+      onAlert({ type, agent, detail: safeDetail });
+    } catch {
+      /* alert callback errors must never break state mutations */
+    }
+  }
 
   function serializeAgent(a) {
     return {
@@ -94,38 +121,73 @@ export function createSessionStore({
       state: a.state,
       activity: a.activity,
       harness: a.harness,
-      text: a.text,
-      task: a.task,
-      history: [...a.history],
+      project: a.project || "",
+      needsApproval: Boolean(a.needsApproval),
+      approvalPrompt: maybeText(a.approvalPrompt || ""),
+      text: maybeText(a.text),
+      task: maybeText(a.task),
+      history: redact ? a.history.map((h) => redactText(h)) : [...a.history],
       spawnedAt: a.spawnedAt,
       lastActivityAt: a.lastActivityAt,
       completedAt: a.completedAt,
-      lastTool: a.lastTool,
-      lastError: a.lastError,
-      sessionPath: a.sessionPath,
-      resumeCommand: a.resumeCommand,
+      lastTool: redact ? (a.lastTool ? String(a.lastTool).split(/\s+/)[0] : "") : a.lastTool,
+      lastError: maybeText(a.lastError),
+      sessionPath: redact ? null : a.sessionPath,
+      resumeCommand: redact ? "" : a.resumeCommand,
       tokens: { ...a.tokens },
-      filesTouched: [...a.filesTouched],
+      filesTouched: a.filesTouched.map(maybePath),
+      editingFiles: a.editingFiles.map(maybePath),
       character: a.character ? { ...a.character } : null,
     };
   }
 
-  function computeFileCollisions() {
-    const owners = new Map();
+  function serializeDeliverable(d) {
+    return {
+      ...d,
+      task: maybeText(d.task),
+      summary: maybeText(d.summary),
+      error: maybeText(d.error),
+      files: d.files.map(maybePath),
+      resumeCommand: redact ? "" : d.resumeCommand,
+    };
+  }
+
+  function pathsMatch(p1, p2) {
+    if (!p1 || !p2) return false;
+    if (p1 === p2) return true;
+    const shorter = p1.length <= p2.length ? p1 : p2;
+    const longer = p1.length <= p2.length ? p2 : p1;
+    if (!shorter.includes("/")) return false;
+    return longer.endsWith(`/${shorter}`);
+  }
+
+  function computeRawFileCollisions() {
+    const groups = [];
     for (const a of agents.values()) {
       if (a.state !== "working" && a.state !== "stalled") continue;
       for (const file of a.filesTouched) {
-        if (!owners.has(file)) owners.set(file, []);
-        owners.get(file).push({ id: a.id, name: a.name });
+        const entry = { id: a.id, name: a.name, editing: a.editingFiles.includes(file) };
+        let group = groups.find((g) => pathsMatch(g.file, file));
+        if (!group) {
+          group = { file, owners: [] };
+          groups.push(group);
+        } else if (file.length < group.file.length && file.includes("/")) {
+          // Prefer concise repo-relative path for display when matching suffix
+          group.file = file;
+        }
+        if (!group.owners.some((o) => o.id === entry.id)) {
+          group.owners.push(entry);
+        }
       }
     }
     const collisions = [];
-    for (const [file, list] of owners) {
-      if (list.length >= 2) {
+    for (const g of groups) {
+      if (g.owners.length >= 2) {
         collisions.push({
-          file,
-          agentIds: list.map((item) => item.id),
-          agentNames: list.map((item) => item.name),
+          file: g.file,
+          agentIds: g.owners.map((item) => item.id),
+          agentNames: g.owners.map((item) => item.name),
+          editing: g.owners.some((item) => item.editing),
         });
       }
     }
@@ -133,8 +195,43 @@ export function createSessionStore({
     return collisions;
   }
 
+  function computeFileCollisions() {
+    return computeRawFileCollisions().map((c) => ({
+      ...c,
+      file: maybePath(c.file),
+    }));
+  }
+
+  function checkFileLock({ filePath, agentId = "", sessionId: callerSessionId = "" } = {}) {
+    const norm = normalizeTouchedPath(filePath);
+    if (!norm) return { file: "", locked: false, conflicts: [] };
+    const conflicts = [];
+    for (const a of agents.values()) {
+      if (a.state !== "working" && a.state !== "stalled") continue;
+      if (agentId && a.id === agentId) continue;
+      if (callerSessionId && a.id === callerSessionId) continue;
+      const isEditing = a.editingFiles.some((f) => pathsMatch(f, norm));
+      const isTouched = a.filesTouched.some((f) => pathsMatch(f, norm));
+      if (!isEditing && !isTouched) continue;
+      conflicts.push({
+        id: a.id,
+        name: a.name,
+        harness: a.harness,
+        activity: a.activity,
+        state: a.state,
+        editing: isEditing,
+        character: a.character ? { ...a.character } : null,
+      });
+    }
+    return {
+      file: maybePath(norm),
+      locked: conflicts.length > 0,
+      conflicts,
+    };
+  }
+
   function getDeliverables() {
-    return deliverables.map((d) => ({ ...d, files: [...d.files] }));
+    return deliverables.map(serializeDeliverable);
   }
 
   function recordDeliverable(a, status, summary = "", error = "") {
@@ -162,7 +259,7 @@ export function createSessionStore({
     if (deliverables.length > maxDeliverables) {
       deliverables.length = maxDeliverables;
     }
-    broadcast("deliverable", { deliverable: { ...entry, files: [...entry.files] } });
+    broadcast("deliverable", { deliverable: serializeDeliverable(entry) });
   }
 
   function getSnapshot() {
@@ -175,6 +272,7 @@ export function createSessionStore({
       sessionActive,
       sessionLabel,
       demo,
+      redact: Boolean(redact),
       replay: replay ? { ...replay } : null,
     };
   }
@@ -240,12 +338,16 @@ export function createSessionStore({
     state = "working",
     activity = "thinking",
     harness = "codex",
+    project = "",
+    needsApproval = false,
+    approvalPrompt = "",
     text = "Starting work...",
     lastTool = "",
     sessionPath = null,
     resumeCommand = "",
     tokens = null,
     filesTouched = [],
+    editingFiles = [],
     spawnedAt,
     lastActivityAt,
   } = {}) {
@@ -269,6 +371,18 @@ export function createSessionStore({
         }
       }
     }
+    const normEditing = [];
+    if (Array.isArray(editingFiles)) {
+      for (const f of editingFiles) {
+        const nf = normalizeTouchedPath(f);
+        if (nf && !normEditing.includes(nf) && normEditing.length < MAX_FILES_TOUCHED) {
+          normEditing.push(nf);
+          if (!normFiles.includes(nf) && normFiles.length < MAX_FILES_TOUCHED) {
+            normFiles.push(nf);
+          }
+        }
+      }
+    }
     const baseTokens = emptyTokens(tokens?.contextLimit || 128000);
     if (tokens && typeof tokens === "object") {
       baseTokens.input = clampNonNeg(tokens.input);
@@ -285,6 +399,9 @@ export function createSessionStore({
       state,
       activity: safeActivity,
       harness: safeHarness,
+      project: String(project || "").trim().slice(0, 80),
+      needsApproval: Boolean(needsApproval),
+      approvalPrompt: String(approvalPrompt || "").trim().slice(0, 220),
       text: cleanText.length > maxText ? cleanText.slice(-maxText) : cleanText,
       task: cleanTask,
       history: [],
@@ -299,6 +416,7 @@ export function createSessionStore({
       resumeCommand: String(resumeCommand || "").trim().slice(0, 260),
       tokens: baseTokens,
       filesTouched: normFiles,
+      editingFiles: normEditing,
       character,
     };
 
@@ -310,13 +428,17 @@ export function createSessionStore({
       state: agent.state,
       activity: agent.activity,
       harness: agent.harness,
-      text: agent.text,
-      task: agent.task,
-      lastTool: agent.lastTool,
-      sessionPath: agent.sessionPath,
-      resumeCommand: agent.resumeCommand,
+      project: agent.project,
+      needsApproval: agent.needsApproval,
+      approvalPrompt: maybeText(agent.approvalPrompt),
+      text: maybeText(agent.text),
+      task: maybeText(agent.task),
+      lastTool: redact ? (agent.lastTool ? agent.lastTool.split(/\s+/)[0] : "") : agent.lastTool,
+      sessionPath: redact ? null : agent.sessionPath,
+      resumeCommand: redact ? "" : agent.resumeCommand,
       tokens: { ...agent.tokens },
-      filesTouched: [...agent.filesTouched],
+      filesTouched: agent.filesTouched.map(maybePath),
+      editingFiles: agent.editingFiles.map(maybePath),
       spawnedAt: agent.spawnedAt,
       lastActivityAt: agent.lastActivityAt,
       character: { ...character },
@@ -328,6 +450,7 @@ export function createSessionStore({
     const a = agents.get(id);
     if (!a || !patch || typeof patch !== "object") return false;
     let changed = false;
+    let approvalRose = false;
 
     if (patch.activity && ACTIVITY_STATE_SET.has(patch.activity) && patch.activity !== a.activity) {
       a.activity = patch.activity;
@@ -336,6 +459,28 @@ export function createSessionStore({
     if (patch.harness && HARNESS_NAME_SET.has(patch.harness) && patch.harness !== a.harness) {
       a.harness = patch.harness;
       changed = true;
+    }
+    if (patch.project !== undefined) {
+      const nextProj = String(patch.project || "").trim().slice(0, 80);
+      if (nextProj !== a.project) {
+        a.project = nextProj;
+        changed = true;
+      }
+    }
+    if (patch.needsApproval !== undefined) {
+      const nextNeeds = Boolean(patch.needsApproval);
+      if (nextNeeds !== a.needsApproval) {
+        approvalRose = nextNeeds && !a.needsApproval;
+        a.needsApproval = nextNeeds;
+        changed = true;
+      }
+    }
+    if (patch.approvalPrompt !== undefined) {
+      const nextPrompt = String(patch.approvalPrompt || "").replace(/\r|\n/g, " ").trim().slice(0, 220);
+      if (nextPrompt !== a.approvalPrompt) {
+        a.approvalPrompt = nextPrompt;
+        changed = true;
+      }
     }
     if (patch.lastTool !== undefined) {
       const nextTool = String(patch.lastTool || "").replace(/\r|\n/g, " ").trim().slice(0, 140);
@@ -406,25 +551,76 @@ export function createSessionStore({
           filesChanged = true;
           changed = true;
         }
+        if (patch.editing && !a.editingFiles.includes(nf)) {
+          a.editingFiles.push(nf);
+          if (a.editingFiles.length > MAX_FILES_TOUCHED) {
+            a.editingFiles.splice(0, a.editingFiles.length - MAX_FILES_TOUCHED);
+          }
+          filesChanged = true;
+          changed = true;
+        }
+      }
+    }
+    if (Array.isArray(patch.editingFiles) && patch.editingFiles.length > 0) {
+      for (const rawFile of patch.editingFiles) {
+        const nf = normalizeTouchedPath(rawFile);
+        if (!nf) continue;
+        if (!a.filesTouched.includes(nf)) {
+          a.filesTouched.push(nf);
+          if (a.filesTouched.length > MAX_FILES_TOUCHED) {
+            a.filesTouched.splice(0, a.filesTouched.length - MAX_FILES_TOUCHED);
+          }
+          filesChanged = true;
+          changed = true;
+        }
+        if (!a.editingFiles.includes(nf)) {
+          a.editingFiles.push(nf);
+          if (a.editingFiles.length > MAX_FILES_TOUCHED) {
+            a.editingFiles.splice(0, a.editingFiles.length - MAX_FILES_TOUCHED);
+          }
+          filesChanged = true;
+          changed = true;
+        }
       }
     }
 
     if (!changed) return false;
     a.lastActivityAt = now;
 
+    if (approvalRose) {
+      emitAlert("needs_approval", a, a.approvalPrompt || "Approval requested");
+    }
+
+    let publicCollisions;
+    if (filesChanged) {
+      const rawCollisions = computeRawFileCollisions();
+      for (const c of rawCollisions) {
+        const key = `${c.file}:${[...c.agentIds].sort().join(",")}`;
+        if (!seenCollisionKeys.has(key)) {
+          seenCollisionKeys.add(key);
+          emitAlert("collision", a, `${maybePath(c.file)} (${c.agentNames.join(", ")})`);
+        }
+      }
+      publicCollisions = rawCollisions.map((c) => ({ ...c, file: maybePath(c.file) }));
+    }
+
     const lastPush = lastTelemetryPush.get(a.id) ?? -Infinity;
-    if (forceBroadcast || filesChanged || now - lastPush >= 250) {
+    if (forceBroadcast || filesChanged || approvalRose || now - lastPush >= 250) {
       lastTelemetryPush.set(a.id, now);
       broadcast("telemetry", {
         id: a.id,
         activity: a.activity,
         harness: a.harness,
-        lastTool: a.lastTool,
-        sessionPath: a.sessionPath,
-        resumeCommand: a.resumeCommand,
+        project: a.project,
+        needsApproval: a.needsApproval,
+        approvalPrompt: maybeText(a.approvalPrompt),
+        lastTool: redact ? (a.lastTool ? a.lastTool.split(/\s+/)[0] : "") : a.lastTool,
+        sessionPath: redact ? null : a.sessionPath,
+        resumeCommand: redact ? "" : a.resumeCommand,
         tokens: { ...a.tokens },
-        filesTouched: [...a.filesTouched],
-        collisions: filesChanged ? computeFileCollisions() : undefined,
+        filesTouched: a.filesTouched.map(maybePath),
+        editingFiles: a.editingFiles.map(maybePath),
+        collisions: publicCollisions,
       });
     }
     return true;
@@ -437,7 +633,7 @@ export function createSessionStore({
     if (!cleanTask || cleanTask === a.task) return false;
     a.task = cleanTask;
     a.lastActivityAt = Date.now();
-    broadcast("task", { id: a.id, task: a.task });
+    broadcast("task", { id: a.id, task: maybeText(a.task) });
     return true;
   }
 
@@ -478,7 +674,7 @@ export function createSessionStore({
       broadcast("state", { id: a.id, state: "working", recovered: true });
     }
 
-    broadcast("progress", { id: a.id, text: cleaned });
+    broadcast("progress", { id: a.id, text: maybeText(cleaned) });
 
     const displayText = cleaned.length > maxText ? cleaned.slice(-maxText) : cleaned;
     const prev = a.text;
@@ -487,7 +683,7 @@ export function createSessionStore({
     const lastPush = lastOutputPush.get(a.id) ?? -Infinity;
     if (now - lastPush >= outputThrottleMs && displayText !== prev) {
       lastOutputPush.set(a.id, now);
-      broadcast("output", { id: a.id, text: displayText });
+      broadcast("output", { id: a.id, text: maybeText(displayText) });
     }
 
     return true;
@@ -506,6 +702,9 @@ export function createSessionStore({
     if (a.state !== "resting" && a.state !== "completed") {
       a.state = "completed";
       a.activity = "done";
+      a.needsApproval = false;
+      a.approvalPrompt = "";
+      a.editingFiles = [];
       a.completedAt = Date.now();
       a.lastActivityAt = a.completedAt;
       broadcast("state", {
@@ -513,7 +712,7 @@ export function createSessionStore({
         state: "completed",
         activity: "done",
         completedAt: a.completedAt,
-        summary: a.text,
+        summary: maybeText(a.text),
       });
       recordDeliverable(a, "completed", summary || a.text, "");
       return true;
@@ -532,13 +731,17 @@ export function createSessionStore({
     }
     a.state = "failed";
     a.activity = "error";
+    a.needsApproval = false;
+    a.approvalPrompt = "";
+    a.editingFiles = [];
     a.completedAt = Date.now();
     a.lastActivityAt = a.completedAt;
 
     const event = { id: a.id, state: "failed", activity: "error", completedAt: a.completedAt };
-    if (cleanReason) event.reason = cleanReason;
+    if (cleanReason) event.reason = maybeText(cleanReason);
     broadcast("state", event);
     recordDeliverable(a, "failed", a.text, cleanReason || "Task failed");
+    emitAlert("failed", a, cleanReason || "Task failed");
     return true;
   }
 
@@ -555,6 +758,8 @@ export function createSessionStore({
     if (!a) return false;
     a.state = "working";
     a.activity = "thinking";
+    a.needsApproval = false;
+    a.approvalPrompt = "";
     a.completedAt = null;
     a.lastActivityAt = Date.now();
     broadcast("state", { id: a.id, state: "recalled", activity: "thinking" });
@@ -574,8 +779,14 @@ export function createSessionStore({
       a.activity = "waiting";
     } else if (state === "completed" || state === "resting") {
       a.activity = "done";
+      a.needsApproval = false;
+      a.approvalPrompt = "";
+      a.editingFiles = [];
     } else if (FAILURE_STATES.has(state)) {
       a.activity = "error";
+      a.needsApproval = false;
+      a.approvalPrompt = "";
+      a.editingFiles = [];
     }
     if (extra.text) {
       const cleaned = String(extra.text).replace(/\r/g, "").trim();
@@ -592,7 +803,7 @@ export function createSessionStore({
       id: a.id,
       state,
       activity: a.activity,
-      ...(extra.reason ? { reason: extra.reason } : {}),
+      ...(extra.reason ? { reason: maybeText(extra.reason) } : {}),
     });
     return true;
   }
@@ -613,6 +824,7 @@ export function createSessionStore({
           activity: "waiting",
           stalledForMs: nowMs - a.lastActivityAt,
         });
+        emitAlert("stalled", a, `Silent for ${Math.round((nowMs - a.lastActivityAt) / 60000)}m`);
       }
     }
     return stalledIds;
@@ -631,6 +843,7 @@ export function createSessionStore({
       sessionActive,
       sessionLabel,
       demo,
+      redact: Boolean(redact),
       replay: replay ? { ...replay } : null,
     });
   }
@@ -640,6 +853,7 @@ export function createSessionStore({
     deliverables.length = 0;
     lastOutputPush.clear();
     lastTelemetryPush.clear();
+    seenCollisionKeys.clear();
     castAllocator.reset();
 
     if ("sessionId" in meta) sessionId = meta.sessionId ?? null;
@@ -653,6 +867,7 @@ export function createSessionStore({
       sessionLabel,
       sessionActive,
       demo,
+      redact: Boolean(redact),
       replay: replay ? { ...replay } : null,
       coordinator: castAllocator.getCoordinator(),
     });
@@ -671,6 +886,7 @@ export function createSessionStore({
     getSnapshot,
     getDeliverables,
     getFileCollisions: computeFileCollisions,
+    checkFileLock,
     getAgent,
     findAgentByThreadId,
     spawnAgent,

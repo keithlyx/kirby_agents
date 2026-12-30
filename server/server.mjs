@@ -23,6 +23,8 @@ import { createMultiHarnessAdapter } from "./adapters/multi-harness.mjs";
 import { defaultOpenCodeDir } from "./adapters/opencode.mjs";
 import { createDemoSwarmAdapter } from "./adapters/demo-swarm.mjs";
 import { createReplayAdapter } from "./adapters/replay.mjs";
+import { ingestHookEvent } from "./hook-ingest.mjs";
+import { createWebhookNotifier } from "./notifier.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_PUBLIC_DIR = path.resolve(__dirname, "..", "public");
@@ -59,6 +61,9 @@ export function parseArgs(argv = []) {
     return dflt;
   }
 
+  const rawCollisionMode = String(opt("collision-mode", process.env.KIRBY_AGENTS_COLLISION_MODE || "warn")).toLowerCase();
+  const collisionMode = ["warn", "block", "off"].includes(rawCollisionMode) ? rawCollisionMode : "warn";
+
   return {
     port: Number(opt("port", 8793)),
     host: String(opt("host", "127.0.0.1")),
@@ -70,6 +75,12 @@ export function parseArgs(argv = []) {
     sessionsDir: opt("sessions-dir", path.join(os.homedir(), ".codex", "sessions")),
     antigravityDir: opt("antigravity-dir", null),
     opencodeDir: opt("opencode-dir", defaultOpenCodeDir()),
+    claudeDir: opt("claude-dir", path.join(os.homedir(), ".claude", "projects")),
+    geminiDir: opt("gemini-dir", path.join(os.homedir(), ".gemini", "tmp")),
+    allSessions: argv.includes("--all-sessions"),
+    redact: argv.includes("--redact") || process.env.KIRBY_AGENTS_REDACT === "1",
+    webhookUrl: String(opt("webhook-url", process.env.KIRBY_AGENTS_WEBHOOK_URL || "")),
+    collisionMode,
     stallMinutes: Number(opt("stall-minutes", 5)),
     pack: opt("pack", null),
     packDir: opt("pack-dir", null),
@@ -119,17 +130,24 @@ export function registerSidebar({ port, host = "127.0.0.1" } = {}) {
   };
 
   const candidates = [];
-  if (process.platform === "win32" || process.env.APPDATA) {
+  if (process.platform === "win32" || process.env.APPDATA || process.env.LOCALAPPDATA) {
     const appData = process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming");
+    const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local");
     candidates.push(
       { label: "Windows Codex", file: path.join(appData, "Codex", "browser-sidebar-local-servers.json") },
-      { label: "Windows Codex (Dev)", file: path.join(appData, "Codex (Dev)", "browser-sidebar-local-servers.json") }
+      { label: "Windows Codex (Dev)", file: path.join(appData, "Codex (Dev)", "browser-sidebar-local-servers.json") },
+      { label: "Windows ChatGPT", file: path.join(appData, "ChatGPT", "browser-sidebar-local-servers.json") },
+      { label: "Windows ChatGPT (Local)", file: path.join(localAppData, "ChatGPT", "browser-sidebar-local-servers.json") }
     );
   }
   const macBase = path.join(os.homedir(), "Library", "Application Support");
+  const xdgConfig = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config");
   candidates.push(
     { label: "macOS Codex", file: path.join(macBase, "Codex", "browser-sidebar-local-servers.json") },
-    { label: "macOS Codex (Dev)", file: path.join(macBase, "Codex (Dev)", "browser-sidebar-local-servers.json") }
+    { label: "macOS Codex (Dev)", file: path.join(macBase, "Codex (Dev)", "browser-sidebar-local-servers.json") },
+    { label: "macOS ChatGPT", file: path.join(macBase, "ChatGPT", "browser-sidebar-local-servers.json") },
+    { label: "Linux ChatGPT", file: path.join(xdgConfig, "ChatGPT", "browser-sidebar-local-servers.json") },
+    { label: "Linux Codex", file: path.join(xdgConfig, "Codex", "browser-sidebar-local-servers.json") }
   );
 
   const registered = [];
@@ -215,6 +233,12 @@ export async function startServer(options = {}) {
     sessionsDir = path.join(os.homedir(), ".codex", "sessions"),
     antigravityDir = null,
     opencodeDir = defaultOpenCodeDir(),
+    claudeDir = path.join(os.homedir(), ".claude", "projects"),
+    geminiDir = path.join(os.homedir(), ".gemini", "tmp"),
+    allSessions = false,
+    redact = false,
+    webhookUrl = "",
+    collisionMode = "warn",
     stallMinutes = 5,
     pack = null,
     packDir = null,
@@ -223,6 +247,7 @@ export async function startServer(options = {}) {
     quiet = false,
   } = options;
 
+  const startedAtMs = Date.now();
   const resolvedPublicDir = path.resolve(publicDir);
   const packLoader = loadSpritePack({ packName: pack, packDir });
   const castAllocator = createCastAllocator({
@@ -233,9 +258,12 @@ export async function startServer(options = {}) {
     ? stallMinutes * 60 * 1000
     : 300000;
 
+  const notifier = createWebhookNotifier({ webhookUrl, redact });
   const store = createSessionStore({
     castAllocator,
     stallTimeoutMs,
+    redact,
+    onAlert: notifier.enabled ? (evt) => { notifier.notify(evt); } : null,
   });
 
   let mode = "live";
@@ -260,6 +288,9 @@ export async function startServer(options = {}) {
       sessionsDir,
       antigravityDir,
       opencodeDir,
+      claudeDir,
+      geminiDir,
+      allSessions,
     });
     activeAdapter = liveAdapter;
   }
@@ -313,8 +344,57 @@ export async function startServer(options = {}) {
       return;
     }
 
+    if (method === "GET" && pathname === "/api/health") {
+      sendJson(res, 200, {
+        ok: true,
+        version: "1.1.0",
+        mode,
+        harness,
+        redact: Boolean(redact),
+        collisionMode,
+        agents: store.getSnapshot().agents.length,
+        uptimeMs: Math.max(0, Date.now() - startedAtMs),
+      });
+      return;
+    }
+
     if (method === "GET" && pathname === "/api/collisions") {
       sendJson(res, 200, { collisions: store.getFileCollisions() });
+      return;
+    }
+
+    if (method === "POST" && pathname === "/api/collisions/check") {
+      let body;
+      try {
+        body = await readJsonBody(req);
+      } catch (err) {
+        sendJson(res, 400, { ok: false, error: err.message });
+        return;
+      }
+      const filePath = String(body?.filePath || "").trim();
+      if (!filePath) {
+        sendJson(res, 400, { ok: false, error: "Missing filePath" });
+        return;
+      }
+      const result = store.checkFileLock({
+        filePath,
+        agentId: String(body?.agentId || ""),
+        sessionId: String(body?.sessionId || ""),
+      });
+      sendJson(res, 200, { ok: true, ...result, policy: collisionMode });
+      return;
+    }
+
+    if (method === "POST" && pathname === "/api/events") {
+      let body;
+      try {
+        body = await readJsonBody(req, 131072);
+      } catch (err) {
+        sendJson(res, 400, { ok: false, error: err.message });
+        return;
+      }
+      const result = ingestHookEvent(store, body, { collisionMode });
+      sendJson(res, result.ok ? 200 : 400, result);
       return;
     }
 
@@ -568,9 +648,23 @@ const isMain = Boolean(
 );
 
 if (isMain) {
-  const opts = parseArgs(process.argv.slice(2));
-  startServer(opts).catch(err => {
-    console.error("[kirby-agents] fatal startup error:", err);
-    process.exitCode = 1;
-  });
+  const argv = process.argv.slice(2);
+  const subcmd = argv[0];
+  if (subcmd === "setup" || subcmd === "uninstall" || subcmd === "doctor") {
+    import("./setup-cli.mjs")
+      .then(({ runSetupCli }) => runSetupCli(argv))
+      .then((code) => {
+        if (typeof code === "number" && code !== 0) process.exitCode = code;
+      })
+      .catch(err => {
+        console.error("[kirby-agents] setup error:", err);
+        process.exitCode = 1;
+      });
+  } else {
+    const opts = parseArgs(argv);
+    startServer(opts).catch(err => {
+      console.error("[kirby-agents] fatal startup error:", err);
+      process.exitCode = 1;
+    });
+  }
 }

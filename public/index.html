@@ -48,6 +48,10 @@
         <button id="sound-toggle" type="button" class="btn-ghost" aria-pressed="false" title="Toggle completion and alert chimes">
           <span aria-hidden="true">♪</span> <span id="sound-label">Muted</span>
         </button>
+        <button id="notify-toggle" type="button" class="btn-ghost" aria-pressed="false" title="Toggle desktop OS notifications for approvals, failures, stalls, and conflicts">
+          <span aria-hidden="true">!</span> <span id="notify-label">Alerts Off</span>
+        </button>
+        <span id="redact-pill" class="pill pill-warn hidden" title="Sensitive text and file paths are redacted">Redacted</span>
         <span id="conn-pill" class="pill pill-warn" role="status" aria-live="polite">Connecting…</span>
         <span id="agent-count" class="pill pill-count">0 agents</span>
       </div>
@@ -64,7 +68,7 @@
         <div id="idle-hint" class="stage-overlay hidden" role="status">
           <div class="overlay-card">
             <h2>Waiting for Kirby Agents…</h2>
-            <p>Start a multi-agent task in Codex, Antigravity, or OpenCode to watch Star Allies arrive in Waddle Dee Town, or preview with <code>npm run demo:16</code>.</p>
+            <p>Start a multi-agent task in Codex, Claude Code, Antigravity, OpenCode, or Gemini CLI to watch Star Allies arrive in Waddle Dee Town, or preview with <code>npm run demo:16</code>.</p>
           </div>
         </div>
 

@@ -1026,6 +1026,60 @@ body.is-resizing {
   color: #663E00;
 }
 
+.harness-chip.harness-claude-code {
+  background: #FFE5D8;
+  color: #6B2608;
+}
+
+.harness-chip.harness-gemini-cli {
+  background: #DCEBFF;
+  color: #103F7D;
+}
+
+.harness-chip.harness-hook {
+  background: #EFE7F8;
+  color: #46195C;
+}
+
+.approval-chip {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: var(--radius-xs);
+  font-family: var(--font-px);
+  font-size: 9.5px;
+  font-weight: 800;
+  border: 1.5px solid #9A1E2A;
+  background: #FFF0B8;
+  color: #8F1722;
+  white-space: nowrap;
+}
+
+.project-chip {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: var(--radius-xs);
+  font-family: var(--font-px);
+  font-size: 9.5px;
+  font-weight: 700;
+  border: 1.5px solid var(--border-strong);
+  background: #FFFFFF;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.roster-row.needs-approval {
+  border-color: #9A1E2A;
+  background: #FFF8E6;
+  box-shadow: inset 4px 0 0 #D63B47, var(--px-bevel), 2px 2px 0 rgba(154, 30, 42, 0.25);
+}
+
 .activity-chip {
   flex: 0 0 auto;
   font-size: 10.5px;
@@ -1727,6 +1781,37 @@ body.is-resizing {
   .control-select-sm {
     max-width: 72px;
   }
+}
+
+button.file-chip {
+  cursor: pointer;
+}
+
+button.file-chip:hover {
+  background: var(--bg-soft-rose);
+  border-color: var(--rose-strong);
+  color: var(--rose-strong);
+}
+
+/* Kiosk Mode (?kiosk=1) — full-viewport stage for second monitors / TVs */
+body.kiosk-mode .topbar,
+body.kiosk-mode .roster-panel,
+body.kiosk-mode .split-resizer,
+body.kiosk-mode .stage-footer {
+  display: none !important;
+}
+
+body.kiosk-mode .workspace {
+  height: 100dvh;
+}
+
+body.kiosk-mode .stage-panel {
+  padding: 6px;
+}
+
+body.kiosk-mode .stage-wrap {
+  width: min(100%, calc((100dvh - 12px) * 16 / 9));
+  max-height: calc(100dvh - 12px);
 }
 
 /* =================================================== Reduced Motion Support */

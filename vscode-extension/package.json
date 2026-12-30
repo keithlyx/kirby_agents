@@ -1,0 +1,76 @@
+{
+  "name": "kirby-agents-vscode",
+  "displayName": "Kirby Agents Plaza",
+  "description": "Watch parallel Codex, Claude Code, Antigravity, OpenCode, and Gemini CLI agents in Waddle Dee Town Plaza right beside your editor.",
+  "version": "1.1.0",
+  "publisher": "keithlyx",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other",
+    "Visualization"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [
+    "onView:kirbyAgents.plazaView",
+    "onCommand:kirbyAgents.openPlaza",
+    "onCommand:kirbyAgents.startBridge",
+    "onCommand:kirbyAgents.runDemo"
+  ],
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "kirbyAgentsContainer",
+          "title": "Kirby Agents",
+          "icon": "resources/star.svg"
+        }
+      ]
+    },
+    "views": {
+      "kirbyAgentsContainer": [
+        {
+          "type": "webview",
+          "id": "kirbyAgents.plazaView",
+          "name": "Waddle Dee Town Plaza"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "kirbyAgents.openPlaza",
+        "title": "Kirby Agents: Open Plaza Panel"
+      },
+      {
+        "command": "kirbyAgents.startBridge",
+        "title": "Kirby Agents: Start Local Bridge"
+      },
+      {
+        "command": "kirbyAgents.runDemo",
+        "title": "Kirby Agents: Start 30-Agent Demo"
+      }
+    ],
+    "configuration": {
+      "title": "Kirby Agents",
+      "properties": {
+        "kirbyAgents.port": {
+          "type": "number",
+          "default": 8793,
+          "description": "Loopback port for the Kirby Agents bridge server."
+        },
+        "kirbyAgents.autoStart": {
+          "type": "boolean",
+          "default": true,
+          "description": "Automatically start server/server.mjs when opening the plaza if it is not running."
+        },
+        "kirbyAgents.serverPath": {
+          "type": "string",
+          "default": "",
+          "description": "Optional absolute path to kirby_agents/server/server.mjs."
+        }
+      }
+    }
+  }
+}

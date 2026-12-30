@@ -221,6 +221,28 @@ function drawStalledBadge(ctx, x, y, now) {
   ctx.restore();
 }
 
+function drawApprovalBadge(ctx, x, y, now) {
+  const pulse = prefersReducedMotion() ? 1 : 0.92 + Math.sin(now / 180) * 0.14;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(pulse, pulse);
+
+  ctx.fillStyle = "#FFF0B8";
+  ctx.strokeStyle = "#9A1E2A";
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.roundRect(-12, -12, 24, 24, 5);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = "#8F1722";
+  ctx.font = "900 13px ui-monospace, Menlo, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("✋", 0, 1);
+  ctx.restore();
+}
+
 export class Worker {
   constructor(office, id, name, character, deskIdx, padIdx) {
     this.office = office;
@@ -248,6 +270,9 @@ export class Worker {
     // Practical telemetry fields
     this.activity = "thinking";
     this.harness = "codex";
+    this.project = "";
+    this.needsApproval = false;
+    this.approvalPrompt = "";
     this.lastTool = "";
     this.lastError = "";
     this.sessionPath = null;
@@ -432,6 +457,15 @@ export class Worker {
     }
     if (Array.isArray(data.filesTouched)) {
       this.filesTouched = data.filesTouched.filter((f) => typeof f === "string" && f);
+    }
+    if (data.project !== undefined) {
+      this.project = String(data.project || "");
+    }
+    if (data.needsApproval !== undefined) {
+      this.needsApproval = Boolean(data.needsApproval);
+    }
+    if (data.approvalPrompt !== undefined) {
+      this.approvalPrompt = String(data.approvalPrompt || "");
     }
   }
 
@@ -811,8 +845,11 @@ export class Worker {
       this._drawMicroTag(ctx, pos.x, pos.y + 4);
     }
 
-    // Pulsing amber clock badge for stalled workers
-    if (this.state === "stalled") {
+    // Pulsing approval badge takes priority over stalled clock badge
+    if (this.needsApproval) {
+      const h = this.headPos();
+      drawApprovalBadge(ctx, h.x + 22, h.y + 4, now);
+    } else if (this.state === "stalled") {
       const h = this.headPos();
       drawStalledBadge(ctx, h.x + 22, h.y + 4, now);
     }

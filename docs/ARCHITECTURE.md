@@ -24,40 +24,43 @@
 
 ```mermaid
 flowchart LR
-    subgraph Sources["Event Sources (Read-Only)"]
-        CodexLogs["Codex JSONL Sessions (~/.codex/sessions)"]
+    subgraph Sources["Event Sources (Read-Only + Instant Hooks)"]
+        CodexLogs["Codex / Claude Code / Antigravity / OpenCode / Gemini CLI"]
+        HookRelay["Lifecycle Hook Relay (hooks/kirby-hook.mjs)"]
         ReplayFile["Recorded Session Archive (--replay)"]
         DemoGen["Waddle Dee Town Demo Swarm (1 / 8 / 16 / 30+)"]
-        FutureMCP["Future Adapters (MCP Push / Other Agents)"]
     end
 
     subgraph Bridge["Local Loopback Bridge (Node.js ESM, 127.0.0.1)"]
-        Adapters["Session Adapters Layer"]
-        Indexer["Session Tree Indexer & Stall Watchdog"]
+        Adapters["Multi-Harness Adapters + All-Town Proxy"]
+        HookIngest["Hook Ingest & Pre-Edit Lock Guard (server/hook-ingest.mjs)"]
         CastEngine["Deterministic Cast Allocator (39 Canonical Kirby Sprites)"]
-        StateStore["Canonical Session State Store"]
-        API["HTTP Static + REST (/api/state, /api/cast, /api/sessions) + SSE (/events)"]
-        MCPServer["MCP Stdio Server (server/mcp.mjs)"]
+        StateStore["Canonical Session State Store (--redact + Stall Watchdog)"]
+        API["HTTP Static + REST (/api/state, /api/health, /api/events, /api/collisions/check) + SSE (/events)"]
+        Notifier["Webhook Notifier (Discord / Slack / Telegram)"]
+        MCPServer["MCP Stdio + MCP App UI (server/mcp.mjs, ui://kirby-agents/plaza.html)"]
     end
 
-    subgraph Client["Kirby Agents UI (Browser / IDE Sidebar)"]
-        SSEClient["SSE Client & Reconnect Manager"]
-        Stage["Canvas 2D Waddle Dee Town Plaza (1280x720)"]
-        Roster["Accessible Agent Roster (Search / Filter / Badges)"]
-        Drawer["Task & Streaming Output History Drawer"]
-        Controls["Session Switcher & Replay Controls"]
+    subgraph Client["Kirby Agents UI (Browser / IDE / OpenCode / MCP App)"]
+        SSEClient["SSE Client & Desktop Notifications"]
+        Stage["Canvas 2D Waddle Dee Town Plaza (1280x720, ?kiosk=1)"]
+        Roster["Accessible Agent Roster (Approval / Collision / HP Bars)"]
+        Drawer["Task, Clickable Files & Output History Drawer"]
+        Controls["Session Switcher (incl. All-Town) & Replay Controls"]
     end
 
     CodexLogs --> Adapters
+    HookRelay -->|"POST /api/events"| API
     ReplayFile --> Adapters
     DemoGen --> Adapters
-    FutureMCP --> Adapters
-    Adapters --> Indexer
-    Indexer --> CastEngine
+    Adapters --> CastEngine
+    API --> HookIngest
+    HookIngest --> StateStore
     CastEngine --> StateStore
     StateStore --> API
+    StateStore --> Notifier
     API --> SSEClient
-    MCPServer -.->|"ensureBridge() & kirby_agents_status"| API
+    MCPServer -.->|"ensureBridge() & ui://plaza.html"| API
     SSEClient --> Stage
     SSEClient --> Roster
     SSEClient --> Drawer

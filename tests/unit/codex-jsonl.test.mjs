@@ -231,7 +231,8 @@ test("HTTP server exposes REST endpoints, security headers, and session switchin
     const sessionsRes = await fetch(`${instance.url}/api/sessions`);
     assert.equal(sessionsRes.status, 200);
     const sessionsJson = await sessionsRes.json();
-    assert.equal(sessionsJson.sessions.length, 2);
+    assert.equal(sessionsJson.sessions[0].id, "__all__");
+    assert.equal(sessionsJson.sessions.filter((s) => s.id !== "__all__").length, 2);
 
     const selectRes = await fetch(`${instance.url}/api/sessions/select`, {
       method: "POST",

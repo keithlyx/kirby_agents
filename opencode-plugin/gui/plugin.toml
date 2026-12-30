@@ -1,0 +1,7 @@
+id = "kirby-agents"
+name = "Kirby Agents"
+version = "1.1.0"
+contract = "1.22"
+entry = "init.js"
+description = "Watch OpenCode, Codex, Antigravity, Claude Code, and Gemini CLI agents in Waddle Dee Town Plaza."
+capabilities = ["network", "embeds"]

@@ -54,6 +54,9 @@ export const HARNESS_NAMES = Object.freeze([
   "codex",
   "antigravity",
   "opencode",
+  "claude-code",
+  "gemini-cli",
+  "hook",
   "demo",
   "replay",
 ]);
@@ -63,7 +66,7 @@ export const MAX_FILES_TOUCHED = 50;
 
 /**
  * Classifies a tool/function call name into a canonical activity bucket.
- * Works across Codex, Antigravity, and OpenCode (V1 + V2) tool names.
+ * Works across Codex, Antigravity, OpenCode (V1 + V2), Claude Code, and Gemini CLI tool names.
  *
  * @param {string} toolName
  * @returns {"reading" | "editing" | "running" | "waiting" | "thinking"}
@@ -74,8 +77,12 @@ export function classifyToolActivity(toolName) {
   if (/edit|write|patch|replace|create_file|delete_file|multiedit|multi_replace|apply_patch/.test(n)) {
     return "editing";
   }
-  if (/shell|bash|exec|run_command|command|terminal|pty|test|build/.test(n)) return "running";
-  if (/read|view|list|ls|glob|grep|find|search|inspect|browse|fetch/.test(n)) return "reading";
+  if (/shell|bash|exec|run_command|run_shell_command|command|terminal|pty|test|build/.test(n)) {
+    return "running";
+  }
+  if (/read|view|list|ls|glob|grep|find|search|inspect|browse|fetch|webfetch|websearch/.test(n)) {
+    return "reading";
+  }
   return "thinking";
 }
 
@@ -93,6 +100,100 @@ export function normalizeTouchedPath(rawPath) {
   const parts = cleaned.split("/").filter(Boolean);
   if (parts.length === 0) return "";
   return parts.length <= 3 ? parts.join("/") : parts.slice(-3).join("/");
+}
+
+/**
+ * Extracts normalized file paths from a tool call's name and arguments across
+ * Codex (including apply_patch), Claude Code, Antigravity, OpenCode, and Gemini CLI.
+ *
+ * @param {string} toolName
+ * @param {unknown} toolInput
+ * @returns {string[]}
+ */
+export function extractFilePathsFromToolInput(toolName, toolInput) {
+  const found = [];
+  const seen = new Set();
+
+  function addPath(candidate) {
+    if (typeof candidate !== "string") return;
+    const norm = normalizeTouchedPath(candidate);
+    if (norm && !seen.has(norm)) {
+      seen.add(norm);
+      found.push(norm);
+    }
+  }
+
+  function scanPatchText(text) {
+    if (typeof text !== "string" || !text) return;
+    const re = /^\*\*\*\s+(?:Update File|Add File|Delete File|Move to):\s*(.+)$/gm;
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      addPath(m[1]);
+    }
+  }
+
+  const lowerTool = String(toolName || "").toLowerCase();
+  if (typeof toolInput === "string") {
+    if (lowerTool.includes("patch") || toolInput.includes("*** ")) {
+      scanPatchText(toolInput);
+    } else {
+      addPath(toolInput);
+    }
+    return found;
+  }
+
+  if (toolInput && typeof toolInput === "object") {
+    const obj = /** @type {Record<string, unknown>} */ (toolInput);
+    for (const key of ["file_path", "filePath", "TargetFile", "AbsolutePath", "path", "File", "absolute_path"]) {
+      if (typeof obj[key] === "string") addPath(obj[key]);
+    }
+    if (Array.isArray(obj.paths)) {
+      for (const p of obj.paths) addPath(p);
+    }
+    if (typeof obj.command === "string" && (lowerTool.includes("patch") || obj.command.includes("*** "))) {
+      scanPatchText(obj.command);
+    }
+    if (typeof obj.patch === "string") {
+      scanPatchText(obj.patch);
+    }
+  }
+
+  return found;
+}
+
+/**
+ * Redacts arbitrary user/prompt/error text when `--redact` kiosk mode is active.
+ *
+ * @param {unknown} text
+ * @param {string} [placeholder]
+ * @returns {string}
+ */
+export function redactText(text, placeholder = "[redacted]") {
+  if (text === null || text === undefined) return "";
+  const s = String(text).trim();
+  return s ? placeholder : "";
+}
+
+/**
+ * Computes a deterministic short placeholder for a file path in `--redact` mode
+ * using dependency-free 32-bit FNV-1a hashing while preserving its extension.
+ *
+ * @param {string} rawPath
+ * @returns {string}
+ */
+export function redactPath(rawPath) {
+  const norm = normalizeTouchedPath(rawPath);
+  if (!norm) return "";
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < norm.length; i++) {
+    hash ^= norm.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  const hex = (hash >>> 0).toString(16).padStart(8, "0");
+  const base = norm.split("/").pop() || "";
+  const dot = base.lastIndexOf(".");
+  const ext = dot > 0 && base.length - dot <= 10 ? base.slice(dot) : "";
+  return `file-${hex}${ext}`;
 }
 
 /** @type {Readonly<Record<string, readonly string[]>>} */

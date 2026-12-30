@@ -43,12 +43,27 @@ Evolved from [Pixel Office](https://github.com/frankshane/pixel-office) (MIT) wi
 ./scripts/install.sh --port 8792 --demo --agents 30
 ```
 
+### One-Command Seamless Setup (Recommended)
+```bash
+npm run setup     # Auto-detects Codex/ChatGPT, Claude Code, Antigravity & OpenCode (creates .bak backups)
+npm run doctor    # Verifies Node version, configured MCP/hooks, and live bridge health
+node server/server.mjs setup --harness codex --guard warn   # warn | block | off
+node server/server.mjs uninstall                            # Removes only Kirby Agents entries
+```
+
 ### Direct Node CLI
 ```bash
-npm run start     # Live Codex monitoring on http://127.0.0.1:8793/
+npm run start     # Live multi-harness monitoring on http://127.0.0.1:8793/
 npm run demo:8    # 8-agent Waddle Dee Town demo on http://127.0.0.1:8792/
 npm run demo:16   # 16-agent Waddle Dee Town demo on http://127.0.0.1:8792/
 npm run demo:30   # 30-agent full-cast demo on http://127.0.0.1:8792/
+
+# Unified All-Town mode (watches up to 12 live sessions across all 5 harnesses in one plaza)
+node server/server.mjs --port 8793 --all-sessions
+
+# Privacy / Kiosk / Webhook flags
+node server/server.mjs --port 8793 --redact --collision-mode block --webhook-url https://...
+# Open http://127.0.0.1:8793/?kiosk=1 for a full-viewport second-monitor stage
 
 # Replay a recorded Codex rollout JSONL file
 node server/server.mjs --replay path/to/rollout.jsonl --speed 20 --port 8792
@@ -56,11 +71,20 @@ node server/server.mjs --replay path/to/rollout.jsonl --speed 20 --port 8792
 # Load a personal local custom sprite pack from ~/.kirby-agents/packs/<name>/
 node server/server.mjs --port 8793 --pack my-pack
 
-# Watch a specific harness (default: --harness auto watches Codex, Antigravity & OpenCode)
+# Watch a specific harness (default: --harness auto watches all 5)
 node server/server.mjs --port 8793 --harness auto
+node server/server.mjs --port 8793 --harness codex
+node server/server.mjs --port 8793 --harness claude-code
 node server/server.mjs --port 8793 --harness antigravity
 node server/server.mjs --port 8793 --harness opencode
+node server/server.mjs --port 8793 --harness gemini-cli
 ```
+
+### Embedded Harness Surfaces
+- **MCP Apps (`ui://kirby-agents/plaza.html`):** Built into [server/mcp.mjs](server/mcp.mjs) — renders inline / side panel / full-page inside Antigravity App and ChatGPT Plugins via `kirby_open_plaza`.
+- **Antigravity Plugin:** `plugins/antigravity/` (MCP App + hooks + `kirby-plaza` skill).
+- **OpenCode v2.2+ Plugin:** `opencode-plugin/` (server event forwarder + `/kirby` desktop/web panel).
+- **VS Code / Antigravity IDE / Cursor Extension:** `vscode-extension/` (strict-CSP webview sidebar).
 
 ---
 

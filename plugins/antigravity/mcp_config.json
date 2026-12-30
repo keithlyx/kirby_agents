@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "kirby-agents": {
+      "command": "node",
+      "args": ["${PLUGIN_ROOT}/mcp-entry.mjs"]
+    }
+  }
+}

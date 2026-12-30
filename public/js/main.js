@@ -103,6 +103,9 @@ function boot() {
   const replaySpeedSelect = document.getElementById("replay-speed");
   const soundToggleBtn = document.getElementById("sound-toggle");
   const soundLabelEl = document.getElementById("sound-label");
+  const notifyToggleBtn = document.getElementById("notify-toggle");
+  const notifyLabelEl = document.getElementById("notify-label");
+  const redactPillEl = document.getElementById("redact-pill");
   const layoutToggleBtn = document.getElementById("layout-toggle");
   const layoutLabelEl = document.getElementById("layout-label");
   const workspaceEl = document.getElementById("workspace");
@@ -117,6 +120,14 @@ function boot() {
   const roster = new RosterController(office);
   const chimes = createChimePlayer();
 
+  // URL parameter overrides (?kiosk=1, ?layout=auto|stage|grid)
+  const urlParams = new URLSearchParams(window.location.search);
+  const kioskParam = urlParams.get("kiosk");
+  const kioskMode = urlParams.has("kiosk") && kioskParam !== "0" && kioskParam !== "false";
+  if (kioskMode) {
+    document.body.classList.add("kiosk-mode");
+  }
+
   // Dynamic responsive layout mode (auto split -> focus stage -> compact grid)
   const LAYOUT_MODES = ["auto", "stage", "grid"];
   const LAYOUT_LABELS = { auto: "Auto", stage: "Stage", grid: "Grid" };
@@ -126,6 +137,10 @@ function boot() {
     if (LAYOUT_MODES.includes(saved)) layoutMode = saved;
   } catch {
     layoutMode = "auto";
+  }
+  const urlLayout = urlParams.get("layout");
+  if (LAYOUT_MODES.includes(urlLayout)) {
+    layoutMode = urlLayout;
   }
 
   function applyLayoutMode(nextMode) {
@@ -229,6 +244,51 @@ function boot() {
     });
   }
 
+  // Browser desktop Notification API toggle
+  let notifyEnabled = false;
+  try {
+    notifyEnabled = window.localStorage.getItem("kirbyAgents.notifyEnabled") === "true";
+  } catch {
+    notifyEnabled = false;
+  }
+  function syncNotifyButton() {
+    if (!notifyToggleBtn) return;
+    notifyToggleBtn.setAttribute("aria-pressed", String(notifyEnabled));
+    if (notifyLabelEl) notifyLabelEl.textContent = notifyEnabled ? "Alerts On" : "Alerts Off";
+  }
+  function sendDesktopNotification(title, body, tag = "kirby-agents") {
+    if (!notifyEnabled || appState.demo) return;
+    if (typeof window.Notification !== "function") return;
+    if (window.Notification.permission !== "granted") return;
+    try {
+      new window.Notification(title, { body, tag });
+    } catch {
+      /* ignore blocked notification */
+    }
+  }
+  syncNotifyButton();
+  if (notifyToggleBtn) {
+    notifyToggleBtn.addEventListener("click", () => {
+      if (notifyEnabled) {
+        notifyEnabled = false;
+        try { window.localStorage.setItem("kirbyAgents.notifyEnabled", "false"); } catch { /* ignore */ }
+        syncNotifyButton();
+        return;
+      }
+      if (typeof window.Notification === "function" && window.Notification.permission === "default") {
+        window.Notification.requestPermission().then((perm) => {
+          notifyEnabled = perm === "granted";
+          try { window.localStorage.setItem("kirbyAgents.notifyEnabled", String(notifyEnabled)); } catch { /* ignore */ }
+          syncNotifyButton();
+        }).catch(() => {});
+      } else {
+        notifyEnabled = typeof window.Notification === "function" && window.Notification.permission === "granted";
+        try { window.localStorage.setItem("kirbyAgents.notifyEnabled", String(notifyEnabled)); } catch { /* ignore */ }
+        syncNotifyButton();
+      }
+    });
+  }
+
   function showToast(kind, message, agentId = null) {
     if (!toastRegionEl || !message) return;
     while (toastRegionEl.children.length >= 2) {
@@ -261,6 +321,7 @@ function boot() {
     sessionActive: false,
     sessionLabel: "",
     demo: false,
+    redact: false,
     replay: { active: false, paused: false, speed: 1 },
     sessions: [],
     gotSnapshot: false,
@@ -274,6 +335,8 @@ function boot() {
       state: w.state,
       activity: w.activity,
       harness: w.harness,
+      project: w.project || "",
+      needsApproval: Boolean(w.needsApproval),
       slot: w.character?.slot ?? 0,
       characterId: w.character?.id || "",
       x: Math.round(w.x),
@@ -317,11 +380,15 @@ function boot() {
       sessionLabel: appState.sessionLabel,
       sessionActive: appState.sessionActive,
       demo: appState.demo,
+      redact: appState.redact,
+      kioskMode,
+      allSessionsMode: appState.sessionId === "__all__",
       layoutMode,
       replay: { ...appState.replay },
       agentCount: office.workers.size,
       rosterCount,
       attentionCount: roster.getAttentionCount(),
+      needsApprovalCount: agents.filter((a) => a.needsApproval).length,
       deliverablesCount: roster.deliverables.length,
       collisionCount: roster.collisions.length,
       activeFilter: roster.activeFilter,
@@ -376,12 +443,16 @@ function boot() {
       if (meta.sessionActive !== undefined) appState.sessionActive = !!meta.sessionActive;
       if (meta.sessionLabel !== undefined) appState.sessionLabel = String(meta.sessionLabel || "");
       if (meta.demo !== undefined) appState.demo = !!meta.demo;
+      if (meta.redact !== undefined) appState.redact = !!meta.redact;
       if (meta.coordinator) {
         office.coordinator.setMeta(meta.coordinator);
       }
       if ("replay" in meta) {
         updateReplayControls(meta.replay);
       }
+    }
+    if (redactPillEl) {
+      redactPillEl.classList.toggle("hidden", !appState.redact);
     }
 
     const n = office.workers.size;
@@ -611,8 +682,21 @@ function boot() {
       case "telemetry": {
         const w = office.get(msg.id);
         if (w) {
+          const prevNeedsApproval = Boolean(w.needsApproval);
+          const prevCollisions = roster.collisions.length;
           w.applyTelemetry(msg);
-          if (Array.isArray(msg.collisions)) roster.setCollisions(msg.collisions);
+          if (Array.isArray(msg.collisions)) {
+            roster.setCollisions(msg.collisions);
+            if (appState.gotSnapshot && !appState.demo && msg.collisions.length > prevCollisions) {
+              chimes.play("alert");
+              sendDesktopNotification("Kirby Agents — File Conflict", `${msg.collisions.length} active file conflict(s) detected`, "kirby-collision");
+            }
+          }
+          if (!prevNeedsApproval && w.needsApproval && appState.gotSnapshot && !appState.demo) {
+            chimes.play("alert");
+            showToast("warn", `✋ ${w.name} needs approval`, w.id);
+            sendDesktopNotification("Kirby Agents — Approval Needed", `${w.name}: ${w.approvalPrompt || "Waiting for approval"}`, `kirby-approval-${w.id}`);
+          }
           roster.sync();
         }
         break;
@@ -637,12 +721,14 @@ function boot() {
         }
 
         if (msg.state === "completed") {
+          w.needsApproval = false;
           w.onCompleted(now);
           if (appState.gotSnapshot && !appState.demo) {
             chimes.play("complete");
             showToast("ok", `${w.name} delivered to the Pavilion`, w.id);
           }
         } else if (msg.state === "recalled" || msg.state === "working") {
+          w.needsApproval = false;
           if (w.state === "stalled") w.recoverIfStalled();
           else w.onRecalled();
         } else if (msg.state === "stalled") {
@@ -650,14 +736,18 @@ function boot() {
           if (appState.gotSnapshot && !appState.demo) {
             chimes.play("alert");
             showToast("warn", `${w.name} stalled — needs attention`, w.id);
+            sendDesktopNotification("Kirby Agents — Agent Stalled", `${w.name} needs attention`, `kirby-stalled-${w.id}`);
           }
         } else if (msg.state === "failed") {
+          w.needsApproval = false;
           w.onFailed(now);
           if (appState.gotSnapshot && !appState.demo) {
             chimes.play("alert");
             showToast("err", `${w.name} failed`, w.id);
+            sendDesktopNotification("Kirby Agents — Agent Failed", `${w.name}: ${w.lastError || "Task failed"}`, `kirby-failed-${w.id}`);
           }
         } else if (msg.state === "resting") {
+          w.needsApproval = false;
           office.placeRestingImmediately(w);
         }
         refreshChrome();

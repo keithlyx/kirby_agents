@@ -35,6 +35,9 @@ const HARNESS_LABELS = {
   codex: "Codex",
   antigravity: "Antigravity",
   opencode: "OpenCode",
+  "claude-code": "Claude Code",
+  "gemini-cli": "Gemini CLI",
+  hook: "Hook",
   demo: "Demo",
   replay: "Replay",
 };
@@ -81,6 +84,7 @@ export function formatCharacterBadge(character) {
 }
 
 export function isAttentionWorker(worker) {
+  if (worker.needsApproval) return true;
   const bucket = getStatusMeta(worker.state).bucket;
   return bucket === "failed" || bucket === "stalled" || worker.activity === "waiting";
 }
@@ -425,10 +429,17 @@ export class RosterController {
     const harnessEl = document.createElement("span");
     harnessEl.className = "harness-chip";
 
+    const projectEl = document.createElement("span");
+    projectEl.className = "project-chip hidden";
+
+    const approvalEl = document.createElement("span");
+    approvalEl.className = "approval-chip hidden";
+    approvalEl.textContent = "✋ Approval";
+
     const activityEl = document.createElement("span");
     activityEl.className = "activity-chip";
 
-    metaLine.append(charEl, harnessEl, activityEl);
+    metaLine.append(charEl, harnessEl, projectEl, approvalEl, activityEl);
 
     const snippetEl = document.createElement("span");
     snippetEl.className = "roster-snippet";
@@ -468,6 +479,8 @@ export class RosterController {
       nameEl,
       charEl,
       harnessEl,
+      projectEl,
+      approvalEl,
       activityEl,
       statusEl,
       snippetEl,
@@ -503,6 +516,14 @@ export class RosterController {
     if (entry.harnessEl.textContent !== harnessLabel) entry.harnessEl.textContent = harnessLabel;
     if (entry.harnessEl.className !== harnessClass) entry.harnessEl.className = harnessClass;
 
+    if (worker.project) {
+      if (entry.projectEl.textContent !== worker.project) entry.projectEl.textContent = worker.project;
+      entry.projectEl.classList.remove("hidden");
+    } else {
+      entry.projectEl.classList.add("hidden");
+    }
+    entry.approvalEl.classList.toggle("hidden", !worker.needsApproval);
+
     const actText = `${actMeta.icon} ${actMeta.label}`;
     if (entry.activityEl.textContent !== actText) entry.activityEl.textContent = actText;
 
@@ -511,9 +532,11 @@ export class RosterController {
     if (entry.statusEl.textContent !== statusText) entry.statusEl.textContent = statusText;
     if (entry.statusEl.className !== statusClass) entry.statusEl.className = statusClass;
 
-    const latestSnippet = worker.lastTool
-      ? `${worker.lastTool} · ${worker.bubble?.text || worker.task || ""}`.trim()
-      : (worker.bubble?.text || worker.task || "Ready in Waddle Dee Town");
+    const latestSnippet = worker.needsApproval && worker.approvalPrompt
+      ? `✋ ${worker.approvalPrompt}`
+      : (worker.lastTool
+        ? `${worker.lastTool} · ${worker.bubble?.text || worker.task || ""}`.trim()
+        : (worker.bubble?.text || worker.task || "Ready in Waddle Dee Town"));
     if (entry.snippetEl.textContent !== latestSnippet) {
       entry.snippetEl.textContent = latestSnippet;
     }
@@ -536,6 +559,7 @@ export class RosterController {
 
     const hasCollision = this.office.collidingAgentIds.has(worker.id);
     entry.row.classList.toggle("has-collision", hasCollision);
+    entry.row.classList.toggle("needs-approval", Boolean(worker.needsApproval));
     entry.row.classList.toggle("needs-attention", isAttentionWorker(worker));
 
     const isSelected = this.selectedAgentId === worker.id;
@@ -566,14 +590,16 @@ export class RosterController {
       this.attentionCountEl.textContent = String(attentionCount);
     }
 
-    // Attention-first sorting: Failed -> Stalled -> Waiting -> Working -> Completed -> Resting, then slot
+    // Attention-first sorting: Failed (0) -> Approval/Stalled (1) -> Waiting (2) -> Working (3) -> Completed (4) -> Resting (5), then slot
+    const rank = (w) => {
+      const base = getStatusMeta(w.state).priority;
+      if (base === 0) return 0;
+      if (w.needsApproval) return 1;
+      return isAttentionWorker(w) && base > 2 ? 2 : base;
+    };
     const allWorkers = [...this.office.workers.values()].sort((a, b) => {
-      const pa = isAttentionWorker(a) && getStatusMeta(a.state).priority > 2
-        ? 2
-        : getStatusMeta(a.state).priority;
-      const pb = isAttentionWorker(b) && getStatusMeta(b.state).priority > 2
-        ? 2
-        : getStatusMeta(b.state).priority;
+      const pa = rank(a);
+      const pb = rank(b);
       if (pa !== pb) return pa - pb;
       const sa = a.character?.slot ?? 9999;
       const sb = b.character?.slot ?? 9999;
@@ -846,7 +872,10 @@ export class RosterController {
       this.drawerCtxFillEl.style.width = `${pct}%`;
     }
     if (this.drawerToolEl) {
-      if (worker.lastTool) {
+      if (worker.needsApproval && worker.approvalPrompt) {
+        this.drawerToolEl.textContent = `✋ Approval requested: ${worker.approvalPrompt}`;
+        this.drawerToolEl.classList.remove("hidden");
+      } else if (worker.lastTool) {
         this.drawerToolEl.textContent = `Last tool: ${worker.lastTool}`;
         this.drawerToolEl.classList.remove("hidden");
       } else {
@@ -882,10 +911,14 @@ export class RosterController {
     if (this.drawerFilesCountEl) this.drawerFilesCountEl.textContent = String(files.length);
     this.drawerFilesEl.replaceChildren();
     for (const f of files) {
-      const chip = document.createElement("span");
+      const chip = document.createElement("button");
+      chip.type = "button";
       const isConflict = this.collisions.some((c) => c.file === f && c.agentIds.includes(worker.id));
       chip.className = isConflict ? "file-chip file-chip-conflict" : "file-chip";
-      chip.textContent = isConflict ? `⚠ ${f}` : f;
+      const label = isConflict ? `⚠ ${f}` : f;
+      chip.textContent = label;
+      chip.title = "Click to copy file path";
+      chip.addEventListener("click", () => copyText(f, chip, label));
       this.drawerFilesEl.appendChild(chip);
     }
   }

@@ -1,0 +1,210 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+import { MCP_APP_MIME, MCP_APP_URI } from "../../server/mcp-app-ui.mjs";
+import { handleMessage } from "../../server/mcp.mjs";
+import { startServer } from "../../server/server.mjs";
+import { runDoctor, runSetup } from "../../server/setup-cli.mjs";
+
+function makeTmpDir(prefix) {
+  return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+}
+
+async function rpc(msg) {
+  const replies = [];
+  await handleMessage({ jsonrpc: "2.0", ...msg }, (r) => replies.push(r));
+  return replies[0];
+}
+
+test("MCP server advertises resources, MCP App ui:// plaza HTML with zero XSS sinks, and Antigravity/OpenAI tool metadata", async () => {
+  const init = await rpc({ id: 1, method: "initialize", params: { protocolVersion: "2026-01-26" } });
+  assert.equal(init.result.capabilities.resources !== undefined, true);
+  assert.equal(init.result.serverInfo.version, "1.1.0");
+
+  const resList = await rpc({ id: 2, method: "resources/list" });
+  assert.equal(resList.result.resources.length, 1);
+  assert.equal(resList.result.resources[0].uri, MCP_APP_URI);
+  assert.equal(resList.result.resources[0].mimeType, MCP_APP_MIME);
+
+  const resRead = await rpc({ id: 3, method: "resources/read", params: { uri: MCP_APP_URI } });
+  const html = resRead.result.contents[0].text;
+  assert.match(html, /Kirby Agents Plaza/);
+  assert.equal(/\.innerHTML\b|\.outerHTML\b|insertAdjacentHTML|document\.write|\beval\s*\(|new\s+Function\s*\(/.test(html), false);
+
+  const tools = await rpc({ id: 4, method: "tools/list" });
+  const names = tools.result.tools.map((t) => t.name);
+  for (const expected of [
+    "kirby_agents_status",
+    "kirby_agents_demo",
+    "kirby_list_active_agents",
+    "kirby_check_file_lock",
+    "kirby_open_plaza",
+  ]) {
+    assert.ok(names.includes(expected), `Missing tool ${expected}`);
+  }
+  const openPlaza = tools.result.tools.find((t) => t.name === "kirby_open_plaza");
+  assert.equal(openPlaza._meta.ui.resourceUri, MCP_APP_URI);
+  assert.equal(openPlaza._meta["openai/outputTemplate"], MCP_APP_URI);
+  assert.ok(Array.isArray(openPlaza._meta["com.google.antigravity/ui"].entrypoints));
+});
+
+test("setup-cli installs idempotently across Codex, Claude Code, Antigravity, OpenCode with backups and clean uninstall", async () => {
+  const home = makeTmpDir("kirby-home-");
+  const repoRoot = path.resolve(process.cwd());
+  try {
+    // Seed existing harness config dirs & pre-existing user entries
+    fs.mkdirSync(path.join(home, ".codex"), { recursive: true });
+    fs.writeFileSync(path.join(home, ".codex", "config.toml"), "[user]\nname = \"dev\"\n", "utf8");
+    fs.writeFileSync(path.join(home, ".codex", "hooks.json"), JSON.stringify({
+      hooks: { Stop: [{ hooks: [{ type: "command", command: "echo user-hook" }] }] },
+    }, null, 2), "utf8");
+
+    fs.mkdirSync(path.join(home, ".claude"), { recursive: true });
+    fs.writeFileSync(path.join(home, ".claude", "settings.json"), JSON.stringify({
+      statusLine: "echo status",
+      hooks: { Stop: [{ hooks: [{ type: "command", command: "echo claude-hook" }] }] },
+    }, null, 2), "utf8");
+
+    fs.mkdirSync(path.join(home, ".gemini", "antigravity"), { recursive: true });
+    fs.writeFileSync(path.join(home, ".gemini", "antigravity", "mcp_config.json"), JSON.stringify({
+      mcpServers: { other: { command: "echo" } },
+    }, null, 2), "utf8");
+
+    fs.mkdirSync(path.join(home, ".config", "opencode"), { recursive: true });
+    fs.writeFileSync(path.join(home, ".config", "opencode", "opencode.json"), JSON.stringify({
+      plugins: ["existing-plugin"],
+    }, null, 2), "utf8");
+
+    // 1. First install
+    const r1 = runSetup({ action: "setup", harness: "all", homeDir: home, repoRoot, port: 8793 });
+    assert.ok(r1.changes.length >= 5);
+    assert.ok(fs.existsSync(path.join(home, ".codex", "config.toml.kirby-agents.bak")));
+
+    // 2. Idempotent re-run produces zero changes
+    const r2 = runSetup({ action: "setup", harness: "all", homeDir: home, repoRoot, port: 8793 });
+    assert.equal(r2.changes.length, 0);
+
+    // 3. Doctor sees all harnesses configured
+    const doc = await runDoctor({ homeDir: home, repoRoot, port: 1 });
+    assert.equal(doc.harnesses.codex.mcpConfigured, true);
+    assert.equal(doc.harnesses.codex.hooksConfigured, true);
+    assert.equal(doc.harnesses["claude-code"].hooksConfigured, true);
+    assert.equal(doc.harnesses.antigravity.mcpConfigured, true);
+    assert.equal(doc.harnesses.antigravity.hooksConfigured, true);
+    assert.equal(doc.harnesses.opencode.pluginConfigured, true);
+
+    // 4. Uninstall cleanly removes ONLY Kirby entries and keeps user config intact
+    const u = runSetup({ action: "uninstall", harness: "all", homeDir: home, repoRoot, port: 8793 });
+    assert.ok(u.changes.length >= 5);
+
+    const codexToml = fs.readFileSync(path.join(home, ".codex", "config.toml"), "utf8");
+    assert.match(codexToml, /name = "dev"/);
+    assert.equal(codexToml.includes("kirby-agents"), false);
+
+    const claudeCfg = JSON.parse(fs.readFileSync(path.join(home, ".claude", "settings.json"), "utf8"));
+    assert.equal(claudeCfg.statusLine, "echo status");
+    assert.equal(JSON.stringify(claudeCfg).includes("kirby-hook.mjs"), false);
+    assert.match(JSON.stringify(claudeCfg), /claude-hook/);
+
+    const agvMcp = JSON.parse(fs.readFileSync(path.join(home, ".gemini", "antigravity", "mcp_config.json"), "utf8"));
+    assert.ok(agvMcp.mcpServers.other);
+    assert.equal(agvMcp.mcpServers["kirby-agents"], undefined);
+
+    const ocCfg = JSON.parse(fs.readFileSync(path.join(home, ".config", "opencode", "opencode.json"), "utf8"));
+    assert.deepEqual(ocCfg.plugins, ["existing-plugin"]);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("MCP stdio server end-to-end serves kirby_open_plaza, kirby_list_active_agents, and kirby_check_file_lock", async () => {
+  const srv = await startServer({ port: 0, noSidebar: true, quiet: true, harness: "codex" });
+  srv.store.spawnAgent({
+    id: "editor-1",
+    name: "Editor Kirby",
+    harness: "codex",
+    filesTouched: ["server/session-store.mjs"],
+    editingFiles: ["server/session-store.mjs"],
+  });
+  srv.store.spawnAgent({
+    id: "approver-1",
+    name: "Approval Waddle",
+    harness: "antigravity",
+    needsApproval: true,
+    approvalPrompt: "Allow bash?",
+    activity: "waiting",
+  });
+
+  const mcpScript = path.resolve(process.cwd(), "server", "mcp.mjs");
+  const child = spawn(process.execPath, [mcpScript], {
+    env: { ...process.env, KIRBY_AGENTS_PORT: String(srv.port) },
+    stdio: ["pipe", "pipe", "pipe"],
+  });
+
+  const pending = new Map();
+  let buf = "";
+  child.stdout.setEncoding("utf8");
+  child.stdout.on("data", (chunk) => {
+    buf += chunk;
+    let idx;
+    while ((idx = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, idx).trim();
+      buf = buf.slice(idx + 1);
+      if (!line) continue;
+      try {
+        const msg = JSON.parse(line);
+        const resolver = pending.get(msg.id);
+        if (resolver) {
+          pending.delete(msg.id);
+          resolver(msg);
+        }
+      } catch {
+        /* ignore non-JSON */
+      }
+    }
+  });
+
+  function sendRpc(id, method, params = {}) {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        pending.delete(id);
+        reject(new Error(`MCP RPC timeout on ${method}`));
+      }, 4000);
+      pending.set(id, (msg) => {
+        clearTimeout(timer);
+        resolve(msg);
+      });
+      child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
+    });
+  }
+
+  try {
+    const init = await sendRpc(1, "initialize", { protocolVersion: "2026-01-26" });
+    assert.equal(init.result.serverInfo.version, "1.1.0");
+
+    const plaza = await sendRpc(2, "tools/call", { name: "kirby_open_plaza", arguments: {} });
+    assert.ok(plaza.result.structuredContent.agents.length >= 2);
+    assert.ok(plaza.result.structuredContent.needsApprovalCount >= 1);
+
+    const attn = await sendRpc(3, "tools/call", {
+      name: "kirby_list_active_agents",
+      arguments: { attentionOnly: true },
+    });
+    assert.equal(attn.result.structuredContent.count, 1);
+    assert.equal(attn.result.structuredContent.agents[0].id, "approver-1");
+
+    const lock = await sendRpc(4, "tools/call", {
+      name: "kirby_check_file_lock",
+      arguments: { filePath: "server/session-store.mjs", agentId: "other-agent" },
+    });
+    assert.equal(lock.result.structuredContent.locked, true);
+    assert.equal(lock.result.structuredContent.conflicts[0].id, "editor-1");
+  } finally {
+    child.kill("SIGTERM");
+    await srv.close();
+  }
+});

@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { checkRepoGuardrails } from "./check-guardrails.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const dirs = ["server", "public/js", "scripts", "tests"];
+const dirs = ["server", "public/js", "scripts", "tests", "hooks", "opencode-plugin", "vscode-extension", "plugins"];
 const files = [];
 
 function walk(dir) {

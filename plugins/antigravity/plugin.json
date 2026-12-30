@@ -1,0 +1,8 @@
+{
+  "name": "kirby-agents",
+  "version": "1.1.0",
+  "description": "Watch parallel Antigravity, Codex, OpenCode, Claude Code, and Gemini CLI agents in Waddle Dee Town Plaza with real-time lifecycle hooks, file-collision guards, and an inline/side-panel MCP App.",
+  "mcpServers": "./mcp_config.json",
+  "hooks": "./hooks/hooks.json",
+  "skills": "./skills/"
+}

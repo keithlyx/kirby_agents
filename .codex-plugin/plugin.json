@@ -1,7 +1,7 @@
 {
   "name": "kirby-agents",
-  "version": "1.0.0",
-  "description": "Kirby Agents — a live Waddle Dee Town / Green Greens pixel-art plaza for visualizing 30+ parallel Codex subagents with Kirby at the Warp Star Pavilion, 24 canonical Kirby characters, 6 primary Kirby color variants, an accessible roster, and live task drawers.",
+  "version": "1.1.0",
+  "description": "Kirby Agents — a live Waddle Dee Town / Green Greens pixel-art plaza for visualizing 30+ parallel Codex, Claude Code, Antigravity, OpenCode, and Gemini CLI subagents with lifecycle hooks, cross-harness file-collision guards, MCP Apps UI, accessible roster, and live task drawers.",
   "author": {
     "name": "keithlyx"
   },
@@ -14,9 +14,12 @@
     "green greens",
     "visualization",
     "real-time",
-    "multi-agent"
+    "multi-agent",
+    "hooks",
+    "mcp-apps"
   ],
   "skills": "./skills/",
+  "hooks": "./hooks/hooks.json",
   "mcpServers": "./.mcp.json",
   "interface": {
     "displayName": "Kirby Agents",
