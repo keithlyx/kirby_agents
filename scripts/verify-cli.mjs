@@ -178,12 +178,13 @@ export async function launchChrome(debugPort = 9240 + Math.floor(Math.random() *
   };
 }
 
-export async function withDemoServer({ agents = 16, port = 18820 + Math.floor(Math.random() * 100), replay = null, speed = 20 } = {}, fn) {
+export async function withDemoServer({ agents = 16, scenario = null, port = 18820 + Math.floor(Math.random() * 100), replay = null, speed = 20 } = {}, fn) {
   const args = [path.join(ROOT, "server", "server.mjs"), "--port", String(port), "--no-sidebar"];
   if (replay) {
     args.push("--replay", replay, "--speed", String(speed));
   } else {
     args.push("--demo", "--agents", String(agents));
+    if (scenario) args.push("--scenario", String(scenario));
   }
 
   const server = spawn(process.execPath, args, { stdio: "pipe" });
@@ -211,6 +212,14 @@ export async function collectAndVerifyUiInvariants(cdp) {
 }
 
 export async function runUiInteractionFuzz(cdp) {
+  await cdp.evaluate(`(() => {
+    const ws = document.querySelector('#workspace');
+    if (ws && ws.dataset.roster !== 'open') {
+      document.querySelector('#roster-toggle')?.click();
+    }
+  })()`);
+  await sleep(100);
+
   const filters = ["attention", "working", "completed", "failed", "stalled", "all"];
   for (const f of filters) {
     await cdp.evaluate(
@@ -235,6 +244,10 @@ export async function runUiInteractionFuzz(cdp) {
   // Open first and last roster rows, then Escape
   for (const idx of [0, -1]) {
     const clicked = await cdp.evaluate(`(() => {
+      const ws = document.querySelector('#workspace');
+      if (ws && ws.dataset.roster !== 'open') {
+        document.querySelector('#roster-toggle')?.click();
+      }
       const btns = [...document.querySelectorAll('#agent-roster button')];
       const target = btns.at(${idx});
       if (!target) return false;
@@ -288,7 +301,7 @@ async function runWithTarget(opts, fn) {
     }
     const agents = Number(opts.agents || 16);
     return await withDemoServer(
-      { agents, replay: opts.replay || null, speed: Number(opts.speed || 20) },
+      { agents, scenario: opts.scenario || null, replay: opts.replay || null, speed: Number(opts.speed || 20) },
       async ({ url, state }) => fn({ cdp, url, state })
     );
   } finally {
@@ -303,15 +316,11 @@ async function openAndWaitReady(cdp, url, expectedAgents, viewportSpec = "1440x9
   if (expectedAgents > 0) {
     const op = dynamic ? ">=" : "===";
     await cdp.waitFor(
-      `document.querySelectorAll('#agent-roster button').length ${op} ${expectedAgents}`,
-      `${op} ${expectedAgents} roster buttons`
-    );
-    await cdp.waitFor(
-      "[...document.querySelectorAll('#agent-roster img')].every(i => i.complete && i.naturalWidth > 0)",
-      "roster portraits loaded"
+      `window.__officeDebug && window.__officeDebug().agentCount ${op} ${expectedAgents}`,
+      `${op} ${expectedAgents} agents ready`
     );
   }
-  await sleep(300);
+  await sleep(350);
 }
 
 async function main() {

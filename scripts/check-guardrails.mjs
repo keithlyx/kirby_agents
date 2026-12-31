@@ -15,6 +15,9 @@ import { CLIENT_STATES } from "../server/lifecycle-spec.mjs";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_ROOT = path.resolve(__dirname, "..");
 
+export const MAX_JS_LINES = 800;
+export const MAX_CSS_LINES = 850;
+
 /**
  * Strips JS/MJS comments while preserving line numbers so pattern checks
  * only inspect executable code (not prose comments).
@@ -71,7 +74,8 @@ export function stripJsComments(source) {
 }
 
 /**
- * Checks a single JS/MJS file's content against security & boundary rules.
+ * Checks a single runtime JS/MJS/CSS file's content against security, boundary,
+ * and maintainability (file-size) rules.
  *
  * @param {string} relPath POSIX-style path relative to repo root
  * @param {string} rawSource
@@ -80,13 +84,37 @@ export function stripJsComments(source) {
 export function checkFileGuardrails(relPath, rawSource) {
   const normalizedPath = relPath.replaceAll("\\", "/");
   const violations = [];
-  const codeOnly = stripJsComments(rawSource);
-  const codeLines = codeOnly.split("\n");
   const rawLines = rawSource.split("\n");
+  const lineCount = rawSource.endsWith("\n") ? rawLines.length - 1 : rawLines.length;
 
   const isClientJs = normalizedPath.startsWith("public/js/");
   const isServerJs = normalizedPath.startsWith("server/");
   const isAdapterJs = normalizedPath.startsWith("server/adapters/");
+  const isClientCss = normalizedPath.startsWith("public/css/") && normalizedPath.endsWith(".css");
+
+  if (isClientCss) {
+    if (lineCount > MAX_CSS_LINES) {
+      violations.push({
+        rule: "max-file-lines",
+        file: normalizedPath,
+        line: MAX_CSS_LINES + 1,
+        message: `Stylesheet has ${lineCount} lines (limit ${MAX_CSS_LINES}); split into modular @import stylesheets.`,
+      });
+    }
+    return violations;
+  }
+
+  if ((isClientJs || isServerJs) && lineCount > MAX_JS_LINES) {
+    violations.push({
+      rule: "max-file-lines",
+      file: normalizedPath,
+      line: MAX_JS_LINES + 1,
+      message: `Module has ${lineCount} lines (limit ${MAX_JS_LINES}); split by responsibility into focused modules.`,
+    });
+  }
+
+  const codeOnly = stripJsComments(rawSource);
+  const codeLines = codeOnly.split("\n");
 
   // 1. XSS & dynamic-eval ban in browser UI modules
   if (isClientJs) {
@@ -187,8 +215,8 @@ export function checkFileGuardrails(relPath, rawSource) {
 export function checkRepoGuardrails(rootDir = DEFAULT_ROOT) {
   const violations = [];
 
-  // 1. Walk runtime JS/MJS files
-  const scanDirs = ["server", "public/js"];
+  // 1. Walk runtime JS/MJS/CSS files
+  const scanDirs = ["server", "public/js", "public/css"];
   for (const dir of scanDirs) {
     const absDir = path.join(rootDir, dir);
     if (!fs.existsSync(absDir)) continue;
@@ -199,7 +227,7 @@ export function checkRepoGuardrails(rootDir = DEFAULT_ROOT) {
         const full = path.join(current, entry.name);
         if (entry.isDirectory()) {
           stack.push(full);
-        } else if (entry.name.endsWith(".mjs") || entry.name.endsWith(".js")) {
+        } else if (entry.name.endsWith(".mjs") || entry.name.endsWith(".js") || entry.name.endsWith(".css")) {
           const rel = path.relative(rootDir, full);
           const raw = fs.readFileSync(full, "utf8");
           violations.push(...checkFileGuardrails(rel, raw));
@@ -285,5 +313,5 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     }
     process.exit(1);
   }
-  console.log("Guardrails OK (XSS-safe DOM, module boundaries, zero runtime deps, loopback CSP, lifecycle doc sync)");
+  console.log("Guardrails OK (XSS-safe DOM, module boundaries, file-size cap, zero runtime deps, loopback CSP, lifecycle doc sync)");
 }

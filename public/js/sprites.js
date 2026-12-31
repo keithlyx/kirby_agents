@@ -345,149 +345,177 @@ export function drawCharacterFrame(ctx, sheetUrl, frameIdx, x, yBottom, opts = {
   return { w: dw, h: dh };
 }
 
-/* ==================================== Outdoor Waddle Dee Town 1280x720 Map */
-// Engineered for 30 active Star Allies (8 craft stalls + 22 meadow star pads)
-// + 16 picnic lawn rest spots + Kirby's Warp Star Pavilion
+/* ==================================== Outdoor Waddle Dee Town 1680x720 Map */
+// Hub-centered 3-district town (West Meadow, Town Square, Café & Lawn)
+// Engineered for 30 active Star Allies (8 craft stalls + 22 meadow/terrace pads)
+// + 16 picnic lawn rest spots + Kirby's Warp Star Pavilion + Town Input Star Gate
 export const LAYOUT = {
-  W: 1280,
+  W: 1680,
   H: 720,
   horizonY: 184,
   wallBottom: 184,
 
-  // Main cobblestone boulevard separating stalls/meadow (left) from Kirby pavilion/picnic lawn (right)
-  aisleX: 826,
-  corridors: [336, 462, 578, 650, 704],
-  door: { x: 826, y: 708 },
+  // Navigable districts for same-scale panning
+  districts: [
+    { id: "west", label: "West", fullLabel: "West Meadow", centerX: 318, centerY: 430, minX: 0, maxX: 610 },
+    { id: "square", label: "Square", fullLabel: "Town Square", centerX: 840, centerY: 410, minX: 610, maxX: 1070 },
+    { id: "east", label: "Café", fullLabel: "Café & Lawn", centerX: 1362, centerY: 445, minX: 1070, maxX: 1680 },
+  ],
 
-  // Upper-right Kirby's Warp Star Delivery Pavilion
+  // Main cobblestone boulevard running through Town Square center
+  aisleX: 840,
+  corridors: [358, 466, 580, 646, 704],
+  door: { x: 840, y: 708 },
+
+  // Top-center of Town Square: Kirby's Warp Star Delivery Pavilion
   boss: {
-    x: 1046,
-    pavilionBottom: 314,
-    cushionBottom: 282,
-    bossBottom: 274,
-    headX: 1046,
-    headY: 196,
-    frontX: 1042,
-    frontY: 358,
-    inboxX: 948,
-    inboxY: 282,
+    x: 840,
+    pavilionBottom: 304,
+    cushionBottom: 272,
+    bossBottom: 264,
+    headX: 840,
+    headY: 186,
+    frontX: 840,
+    frontY: 344,
+    inboxX: 742,
+    inboxY: 272,
   },
 
-  // Queue slots leading from front of Kirby's Warp Star Pavilion down the cobblestone boulevard
+  // Bottom-center of Town Square: Star Gate where agents wait for user input
+  gate: {
+    x: 840,
+    y: 662,
+    leftPostX: 784,
+    rightPostX: 896,
+  },
+  gateSlots: [
+    { x: 840, y: 656 },
+    { x: 786, y: 676 },
+    { x: 894, y: 676 },
+    { x: 734, y: 676 },
+    { x: 946, y: 676 },
+    { x: 840, y: 696 },
+  ],
+
+  // Queue slots leading from Kirby's Warp Star Pavilion down the central boulevard
   queueSlots: [
-    { x: 1042, y: 358 },
-    { x: 974,  y: 362 },
-    { x: 904,  y: 362 },
-    { x: 834,  y: 374 },
-    { x: 834,  y: 422 },
-    { x: 834,  y: 470 },
-    { x: 834,  y: 518 },
-    { x: 834,  y: 566 },
-    { x: 834,  y: 614 },
-    { x: 834,  y: 662 },
+    { x: 840, y: 372 },
+    { x: 840, y: 444 },
+    { x: 840, y: 516 },
+    { x: 840, y: 588 },
+    { x: 634, y: 310 },
+    { x: 1046, y: 310 },
+    { x: 566, y: 310 },
+    { x: 1114, y: 310 },
+    { x: 634, y: 248 },
+    { x: 1046, y: 248 },
   ],
 
-  // Left/center cobblestone plaza: 8 alternating berry-pink & mint-leaf Waddle Dee Town Craft Stalls
+  // 8 alternating berry-pink & mint-leaf Craft Stalls (0-3 centered in Town Square, 4-7 in West District)
   desks: [
-    { x: 162, y: 306, style: "stall_pink" },
-    { x: 336, y: 306, style: "stall_mint" },
-    { x: 510, y: 306, style: "stall_pink" },
-    { x: 684, y: 306, style: "stall_mint" },
-    { x: 162, y: 434, style: "stall_mint" },
-    { x: 336, y: 434, style: "stall_pink" },
-    { x: 510, y: 434, style: "stall_mint" },
-    { x: 684, y: 434, style: "stall_pink" },
+    { x: 718, y: 418, style: "stall_pink" },
+    { x: 962, y: 418, style: "stall_mint" },
+    { x: 718, y: 534, style: "stall_mint" },
+    { x: 962, y: 534, style: "stall_pink" },
+    { x: 152, y: 312, style: "stall_pink" },
+    { x: 336, y: 312, style: "stall_mint" },
+    { x: 152, y: 430, style: "stall_mint" },
+    { x: 336, y: 430, style: "stall_pink" },
   ],
 
-  // Lower-left Green Greens Meadow: 22 Star Picnic Mats / Warp Pads (8 + 7 + 7 = 22)
+  // 22 Star Picnic Mats / Warp Pads (16 in West Meadow + 6 on East Sunny Terrace)
   cloudPads: [
-    // Row A (8 pads)
-    { x: 78,  y: 544 },
-    { x: 172, y: 544 },
-    { x: 266, y: 544 },
-    { x: 360, y: 544 },
-    { x: 454, y: 544 },
-    { x: 548, y: 544 },
-    { x: 642, y: 544 },
-    { x: 736, y: 544 },
-    // Row B (7 staggered pads)
-    { x: 125, y: 616 },
-    { x: 219, y: 616 },
-    { x: 313, y: 616 },
-    { x: 407, y: 616 },
-    { x: 501, y: 616 },
-    { x: 595, y: 616 },
-    { x: 689, y: 616 },
-    // Row C (7 meadow-edge pads)
-    { x: 78,  y: 688 },
-    { x: 172, y: 688 },
-    { x: 266, y: 688 },
-    { x: 360, y: 688 },
-    { x: 454, y: 688 },
-    { x: 548, y: 688 },
-    { x: 642, y: 688 },
+    // West Meadow Row A (6 pads)
+    { x: 84,  y: 532 },
+    { x: 174, y: 532 },
+    { x: 264, y: 532 },
+    { x: 354, y: 532 },
+    { x: 444, y: 532 },
+    { x: 534, y: 532 },
+    // West Meadow Row B (6 staggered pads)
+    { x: 128, y: 608 },
+    { x: 218, y: 608 },
+    { x: 308, y: 608 },
+    { x: 398, y: 608 },
+    { x: 488, y: 608 },
+    { x: 578, y: 608 },
+    // West Meadow Row C (4 meadow-edge pads)
+    { x: 174, y: 684 },
+    { x: 264, y: 684 },
+    { x: 354, y: 684 },
+    { x: 444, y: 684 },
+    // East Sunny Terrace Row A (3 pads)
+    { x: 1144, y: 304 },
+    { x: 1244, y: 304 },
+    { x: 1344, y: 304 },
+    // East Sunny Terrace Row B (3 pads)
+    { x: 1144, y: 382 },
+    { x: 1244, y: 382 },
+    { x: 1344, y: 382 },
   ],
 
-  // Lower-right Waddle Dee Café & Circular Star Fountain Picnic Lawn (16 quilted blanket spots)
-  picnicPlaza: { x: 1058, y: 702 },
-  cafeCart: { x: 1196, y: 474 },
+  // East District: Waddle Dee Café & Circular Star Fountain Picnic Lawn (16 quilted blanket spots)
+  picnicPlaza: { x: 1364, y: 702 },
+  cafeCart: { x: 1528, y: 404 },
   restSpots: [
-    // Waddle Dee Café terrace row (4)
-    { x: 890,  y: 478, kind: "blanket" },
-    { x: 956,  y: 478, kind: "blanket" },
-    { x: 1022, y: 478, kind: "blanket" },
-    { x: 1088, y: 478, kind: "blanket" },
+    // Terrace row (4)
+    { x: 1146, y: 474, kind: "blanket" },
+    { x: 1256, y: 474, kind: "blanket" },
+    { x: 1366, y: 474, kind: "blanket" },
+    { x: 1476, y: 474, kind: "blanket" },
     // Picnic lawn row 1 (4)
-    { x: 910,  y: 548, kind: "blanket" },
-    { x: 992,  y: 548, kind: "blanket" },
-    { x: 1074, y: 548, kind: "blanket" },
-    { x: 1156, y: 548, kind: "blanket" },
+    { x: 1166, y: 544, kind: "blanket" },
+    { x: 1276, y: 544, kind: "blanket" },
+    { x: 1386, y: 544, kind: "blanket" },
+    { x: 1496, y: 544, kind: "blanket" },
     // Picnic lawn row 2 (4)
-    { x: 938,  y: 616, kind: "blanket" },
-    { x: 1020, y: 616, kind: "blanket" },
-    { x: 1102, y: 616, kind: "blanket" },
-    { x: 1184, y: 616, kind: "blanket" },
+    { x: 1176, y: 614, kind: "blanket" },
+    { x: 1286, y: 614, kind: "blanket" },
+    { x: 1396, y: 614, kind: "blanket" },
+    { x: 1506, y: 614, kind: "blanket" },
     // Picnic lawn row 3 (4)
-    { x: 910,  y: 684, kind: "blanket" },
-    { x: 992,  y: 684, kind: "blanket" },
-    { x: 1074, y: 684, kind: "blanket" },
-    { x: 1156, y: 684, kind: "blanket" },
+    { x: 1156, y: 682, kind: "blanket" },
+    { x: 1266, y: 682, kind: "blanket" },
+    { x: 1376, y: 682, kind: "blanket" },
+    { x: 1486, y: 682, kind: "blanket" },
   ],
 
   // Wooden Star Barrels for failed-task paper toss
   trashBins: [
-    { x: 888, y: 332 },
-    { x: 774, y: 416 },
-    { x: 423, y: 326 },
+    { x: 594, y: 356 },
+    { x: 1086, y: 356 },
+    { x: 452, y: 434 },
   ],
 
   // Glowing Wooden Star Lantern Posts lining the sunlit town boulevard border
   starLamps: [
-    { x: 256,  y: 204 },
-    { x: 616,  y: 204 },
-    { x: 844,  y: 204 },
-    { x: 1186, y: 204 },
+    { x: 244,  y: 204 },
+    { x: 584,  y: 204 },
+    { x: 676,  y: 204 },
+    { x: 1004, y: 204 },
+    { x: 1100, y: 204 },
+    { x: 1480, y: 204 },
   ],
 
   // Iconic smiling Whispy Woods apple trees framing the left & right edges of Waddle Dee Town
   whispyTrees: [
-    { x: 48,   y: 252 },
-    { x: 1234, y: 278 },
+    { x: 46,   y: 256 },
+    { x: 1632, y: 274 },
   ],
 
-  // Wooden Waddle Dee Town directional signpost near the plaza crossroad
-  townSignpost: { x: 776, y: 472 },
+  // Wooden Waddle Dee Town directional signpost near the West/Square crossroad
+  townSignpost: { x: 588, y: 470 },
 
-  // Hanging Waddle Dee Town festive star pennant garland above the plaza entrance
-  festiveBanner: { x: 436, y: 168 },
+  // Hanging Waddle Dee Town festive star pennant garland above Kirby's Pavilion
+  festiveBanner: { x: 840, y: 168 },
 
   // Blooming Dream Land flower bushes dotting the plaza border
   flowerBushes: [
-    { x: 110,  y: 208 },
-    { x: 766,  y: 206 },
-    { x: 902,  y: 206 },
-    { x: 1244, y: 344 },
-    { x: 34,   y: 464 },
-    { x: 1244, y: 696 },
+    { x: 112,  y: 208 },
+    { x: 492,  y: 208 },
+    { x: 1218, y: 208 },
+    { x: 1618, y: 350 },
+    { x: 34,   y: 468 },
+    { x: 1628, y: 688 },
   ],
 };

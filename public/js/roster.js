@@ -1,133 +1,57 @@
-/* Kirby Agents — accessible Star Ally Roster (attention-first triage sorting,
-   activity/harness/elapsed/context-HP telemetry, file-collision radar,
-   keyed DOM reconciliation) + XSS-safe Agent Drawer & Pavilion Deliverable Inbox.
-   All dynamic strings are rendered strictly via textContent. */
+/* Kirby Agents — accessible Star Ally Roster controller (re-exports formatters & delegates Drawer/Desk rendering). */
 
-import { sanitizeAssetUrl, fallbackPortraitDataUri } from "./sprites.js";
+import {
+  PARCEL_META,
+  contextRatio,
+  copyText,
+  ctxBarClass,
+  formatCharacterBadge,
+  formatDuration,
+  formatHarnessLabel,
+  formatTokensCompact,
+  getActivityMeta,
+  getParcelMeta,
+  getStatusMeta,
+  isAttentionWorker,
+  postToIdeHost,
+  resolveEffectiveWorkMode,
+  resolveJumpTarget,
+  sanitizeExternalUrl,
+} from "./ui-format.js";
+import { renderDeliveryDesk } from "./delivery-desk.js";
+import { renderAgentDrawer } from "./inspector.js";
+import { createRosterRow, updateRosterRow } from "./roster-rows.js";
 
-const STATUS_META = {
-  spawning:    { icon: "✦", label: "Joining",    bucket: "working",   cls: "st-working",     priority: 3 },
-  working:     { icon: "●", label: "Working",    bucket: "working",   cls: "st-working",     priority: 3 },
-  recalled:    { icon: "↻", label: "Recalled",   bucket: "working",   cls: "st-working",     priority: 3 },
-  delivering:  { icon: "★", label: "Delivering", bucket: "completed", cls: "st-delivering",  priority: 4 },
-  celebrating: { icon: "★", label: "Done",       bucket: "completed", cls: "st-celebrating", priority: 4 },
-  rest_walk:   { icon: "✓", label: "Completed",  bucket: "completed", cls: "st-completed",   priority: 4 },
-  resting:     { icon: "☾", label: "Resting",    bucket: "completed", cls: "st-resting",     priority: 5 },
-  completed:   { icon: "✓", label: "Completed",  bucket: "completed", cls: "st-completed",   priority: 4 },
-  stalled:     { icon: "⏱", label: "Stalled",    bucket: "stalled",   cls: "st-stalled",     priority: 1 },
-  failed:      { icon: "✕", label: "Failed",     bucket: "failed",    cls: "st-failed",      priority: 0 },
-  failed_back: { icon: "✕", label: "Failed",     bucket: "failed",    cls: "st-failed",      priority: 0 },
-  failed_idle: { icon: "✕", label: "Failed",     bucket: "failed",    cls: "st-failed",      priority: 0 },
+export {
+  PARCEL_META,
+  formatCharacterBadge,
+  formatDuration,
+  formatHarnessLabel,
+  formatTokensCompact,
+  getActivityMeta,
+  getParcelMeta,
+  getStatusMeta,
+  isAttentionWorker,
+  resolveEffectiveWorkMode,
+  resolveJumpTarget,
+  sanitizeExternalUrl,
 };
-
-const ACTIVITY_META = {
-  idle:     { icon: "·", label: "Idle" },
-  thinking: { icon: "◌", label: "Thinking" },
-  reading:  { icon: "▤", label: "Reading" },
-  editing:  { icon: "✎", label: "Editing" },
-  running:  { icon: "⚙", label: "Running" },
-  waiting:  { icon: "✋", label: "Waiting" },
-  done:     { icon: "✓", label: "Done" },
-  error:    { icon: "✕", label: "Error" },
-};
-
-const HARNESS_LABELS = {
-  codex: "Codex",
-  antigravity: "Antigravity",
-  opencode: "OpenCode",
-  "claude-code": "Claude Code",
-  "gemini-cli": "Gemini CLI",
-  hook: "Hook",
-  demo: "Demo",
-  replay: "Replay",
-};
-
-export function getStatusMeta(state) {
-  return STATUS_META[state] || { icon: "●", label: String(state || "Idle"), bucket: "working", cls: "st-working", priority: 3 };
-}
-
-export function getActivityMeta(activity) {
-  return ACTIVITY_META[activity] || ACTIVITY_META.thinking;
-}
-
-export function formatHarnessLabel(harness) {
-  const key = String(harness || "codex").toLowerCase();
-  return HARNESS_LABELS[key] || key;
-}
-
-export function formatTokensCompact(n) {
-  const num = Number(n) || 0;
-  if (num >= 1000000) return `${(num / 1000000).toFixed(1)}M`;
-  if (num >= 1000) return `${Math.round(num / 1000)}k`;
-  return String(num);
-}
-
-export function formatDuration(ms) {
-  const totalSec = Math.max(0, Math.floor((Number(ms) || 0) / 1000));
-  if (totalSec < 60) return `${totalSec}s`;
-  const m = Math.floor(totalSec / 60);
-  const s = totalSec % 60;
-  if (m < 60) return `${m}m ${String(s).padStart(2, "0")}s`;
-  const h = Math.floor(m / 60);
-  return `${h}h ${String(m % 60).padStart(2, "0")}m`;
-}
-
-export function formatCharacterBadge(character) {
-  if (!character) return "#00 Star Ally";
-  const slot = Number.isFinite(Number(character.slot)) ? Number(character.slot) : 0;
-  const rawBadge = String(character.badge || "").trim();
-  const numTag = rawBadge.startsWith("#") ? rawBadge : `#${String(slot).padStart(2, "0")}`;
-  const name = String(character.displayName || character.id || "Star Ally").trim();
-  if (!name) return numTag;
-  if (numTag.toLowerCase().includes(name.toLowerCase())) return numTag;
-  return `${numTag} ${name}`;
-}
-
-export function isAttentionWorker(worker) {
-  if (worker.needsApproval) return true;
-  const bucket = getStatusMeta(worker.state).bucket;
-  return bucket === "failed" || bucket === "stalled" || worker.activity === "waiting";
-}
-
-function contextRatio(tokens) {
-  const total = Number(tokens?.total) || 0;
-  const limit = Number(tokens?.contextLimit) || 128000;
-  if (total <= 0 || limit <= 0) return 0;
-  return Math.min(100, Math.round((total / limit) * 100));
-}
-
-function ctxBarClass(pct) {
-  if (pct >= 85) return "ctx-high";
-  if (pct >= 60) return "ctx-warn";
-  return "ctx-ok";
-}
-
-function copyText(text, btnEl, defaultLabel) {
-  if (!text) return;
-  const done = () => {
-    if (!btnEl) return;
-    btnEl.textContent = "Copied!";
-    window.setTimeout(() => {
-      if (btnEl.isConnected) btnEl.textContent = defaultLabel;
-    }, 1400);
-  };
-  if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
-    navigator.clipboard.writeText(text).then(done).catch(() => {});
-  } else {
-    done();
-  }
-}
 
 export class RosterController {
   constructor(office, opts = {}) {
     this.office = office;
     this.onSelectChange = opts.onSelectChange || (() => {});
+    this.onRowClick = opts.onRowClick || (() => {});
+    this.onNotify = opts.onNotify || (() => {});
+    this.displayMode = opts.displayMode || "auto";
+    this.privacyMode = Boolean(opts.privacyMode);
 
     this.rosterEl = document.getElementById("agent-roster");
     this.summaryEl = document.getElementById("roster-summary");
     this.searchEl = document.getElementById("roster-search");
     this.filterBtns = [...document.querySelectorAll("[data-filter]")];
     this.attentionCountEl = document.getElementById("attention-count");
+    this.rosterAlertDotEl = document.getElementById("roster-alert-dot");
 
     this.collisionBannerEl = document.getElementById("collision-banner");
     this.collisionToggleBtn = document.getElementById("collision-toggle");
@@ -140,14 +64,19 @@ export class RosterController {
     this.drawerPortraitEl = document.getElementById("drawer-portrait");
     this.drawerNameEl = document.getElementById("drawer-name");
     this.drawerCharacterEl = document.getElementById("drawer-character");
+    this.drawerParcelEl = document.getElementById("drawer-parcel");
     this.drawerHarnessEl = document.getElementById("drawer-harness");
     this.drawerStatusEl = document.getElementById("drawer-status");
     this.drawerActivityEl = document.getElementById("drawer-activity");
     this.drawerElapsedEl = document.getElementById("drawer-elapsed");
+    this.drawerTokensStatEl = document.getElementById("drawer-tokens-stat");
     this.drawerTokensEl = document.getElementById("drawer-tokens");
     this.drawerCtxBarEl = document.getElementById("drawer-ctx-bar");
     this.drawerCtxFillEl = document.getElementById("drawer-ctx-fill");
     this.drawerToolEl = document.getElementById("drawer-tool");
+    this.drawerLinksSectionEl = document.getElementById("drawer-links-section");
+    this.drawerLinksCountEl = document.getElementById("drawer-links-count");
+    this.drawerLinksEl = document.getElementById("drawer-links");
     this.drawerTaskEl = document.getElementById("drawer-task");
     this.drawerFilesSectionEl = document.getElementById("drawer-files-section");
     this.drawerFilesCountEl = document.getElementById("drawer-files-count");
@@ -155,23 +84,36 @@ export class RosterController {
     this.drawerHistoryEl = document.getElementById("drawer-history");
     this.drawerHistoryCountEl = document.getElementById("drawer-history-count");
 
+    this.jumpSourceBtn = document.getElementById("jump-source-btn");
     this.copyOutputBtn = document.getElementById("copy-output-btn");
     this.copyErrorBtn = document.getElementById("copy-error-btn");
     this.copyResumeBtn = document.getElementById("copy-resume-btn");
+    this.drawerTechToggleBtn = document.getElementById("drawer-tech-toggle");
 
     this.inboxBtn = document.getElementById("inbox-btn");
     this.inboxCountEl = document.getElementById("inbox-count");
     this.inboxDrawerEl = document.getElementById("inbox-drawer");
     this.inboxCloseBtn = document.getElementById("inbox-close");
+    this.inboxSummaryTextEl = document.getElementById("inbox-summary-text");
+    this.inboxMarkSeenBtn = document.getElementById("inbox-mark-seen");
+    this.inboxAwayBannerEl = document.getElementById("inbox-away-banner");
+    this.inboxFilterBtns = [...document.querySelectorAll("[data-inbox-filter]")];
+    this.inboxGateSectionEl = document.getElementById("inbox-gate-section");
+    this.inboxGateCountEl = document.getElementById("inbox-gate-count");
+    this.inboxGateListEl = document.getElementById("inbox-gate-list");
     this.inboxListEl = document.getElementById("inbox-list");
 
     this.activeFilter = "all";
+    this.inboxFilter = "all";
     this.searchQuery = "";
     this.selectedAgentId = null;
+    this.showTechDetailsForAgentId = null;
+    this.awayBannerText = "";
     this.inboxOpen = false;
     this.lastTriggerEl = null;
 
     this.deliverables = [];
+    this.seenDeliverableIds = new Set();
     this.collisions = [];
 
     // Keyed DOM cache: agentId -> row elements
@@ -179,6 +121,7 @@ export class RosterController {
     this.emptyEl = null;
     this._lastHistoryKey = "";
     this._lastFilesKey = "";
+    this._lastLinksKey = "";
     this._lastInboxKey = "";
 
     this._bindEvents();
@@ -195,6 +138,38 @@ export class RosterController {
     for (const btn of this.filterBtns) {
       btn.addEventListener("click", () => {
         this.setFilter(btn.dataset.filter || "all");
+      });
+    }
+
+    for (const btn of this.inboxFilterBtns) {
+      btn.addEventListener("click", () => {
+        this.setInboxFilter(btn.dataset.inboxFilter || "all");
+      });
+    }
+
+    if (this.inboxMarkSeenBtn) {
+      this.inboxMarkSeenBtn.addEventListener("click", () => {
+        this.awayBannerText = "";
+        this.markAllDeliverablesSeen();
+      });
+    }
+
+    if (this.jumpSourceBtn) {
+      this.jumpSourceBtn.addEventListener("click", () => {
+        const w = this.selectedAgentId ? this.office.get(this.selectedAgentId) : null;
+        if (!w || this.privacyMode) return;
+        this.jumpToSource(w, this.jumpSourceBtn);
+      });
+    }
+
+    if (this.drawerTechToggleBtn) {
+      this.drawerTechToggleBtn.addEventListener("click", () => {
+        if (!this.selectedAgentId) return;
+        this.showTechDetailsForAgentId = this.showTechDetailsForAgentId === this.selectedAgentId
+          ? null
+          : this.selectedAgentId;
+        const w = this.office.get(this.selectedAgentId);
+        if (w) this._renderDrawer(w);
       });
     }
 
@@ -227,7 +202,7 @@ export class RosterController {
     if (this.copyOutputBtn) {
       this.copyOutputBtn.addEventListener("click", () => {
         const w = this.selectedAgentId ? this.office.get(this.selectedAgentId) : null;
-        if (!w) return;
+        if (!w || this.privacyMode) return;
         const text = w.history.at(-1) || w.bubble?.text || w.task || "";
         copyText(text, this.copyOutputBtn, "Copy Output");
       });
@@ -236,7 +211,7 @@ export class RosterController {
     if (this.copyErrorBtn) {
       this.copyErrorBtn.addEventListener("click", () => {
         const w = this.selectedAgentId ? this.office.get(this.selectedAgentId) : null;
-        if (!w || !w.lastError) return;
+        if (!w || !w.lastError || this.privacyMode) return;
         copyText(w.lastError, this.copyErrorBtn, "Copy Error");
       });
     }
@@ -244,7 +219,7 @@ export class RosterController {
     if (this.copyResumeBtn) {
       this.copyResumeBtn.addEventListener("click", () => {
         const w = this.selectedAgentId ? this.office.get(this.selectedAgentId) : null;
-        if (!w) return;
+        if (!w || this.privacyMode) return;
         const text = w.resumeCommand || w.sessionPath || "";
         copyText(text, this.copyResumeBtn, "Copy Resume Cmd");
       });
@@ -263,6 +238,71 @@ export class RosterController {
     });
   }
 
+  jumpToSource(source, btnEl = null) {
+    if (this.privacyMode || !source) return false;
+    const target = resolveJumpTarget(source);
+    if (!target) return false;
+    const defaultLabel = btnEl ? btnEl.textContent : "";
+
+    if (target.kind === "url") {
+      if (!postToIdeHost({ type: "openExternal", url: target.url })) {
+        window.open(target.url, "_blank", "noopener,noreferrer");
+      }
+      this.onNotify("ok", `Opening ${target.label}`);
+      return true;
+    }
+
+    if (target.kind === "resume") {
+      const sentToIde = postToIdeHost({ type: "runResume", command: target.command });
+      copyText(target.command, btnEl, defaultLabel || "↗ Jump to Thread");
+      this.onNotify(
+        "ok",
+        sentToIde
+          ? `Sent resume command to IDE terminal (${target.command})`
+          : `Copied thread command: ${target.command}`
+      );
+      return true;
+    }
+
+    if (target.kind === "file") {
+      const sentToIde = postToIdeHost({ type: "openFile", filePath: target.filePath });
+      copyText(target.filePath, btnEl, defaultLabel || target.label);
+      this.onNotify(
+        "ok",
+        sentToIde
+          ? `Opening ${target.filePath} in editor`
+          : `Copied file path: ${target.filePath}`
+      );
+      return true;
+    }
+    return false;
+  }
+
+  setDisplayMode(nextMode) {
+    this.displayMode = ["auto", "knowledge", "swe"].includes(nextMode) ? nextMode : "auto";
+    this.office.displayMode = this.displayMode;
+    this._lastInboxKey = "";
+    this.sync();
+    this._renderInbox();
+  }
+
+  setPrivacyMode(enabled) {
+    this.privacyMode = Boolean(enabled);
+    this.office.privacyMode = this.privacyMode;
+    this._lastInboxKey = "";
+    this._lastLinksKey = "";
+    this._lastFilesKey = "";
+    this._lastHistoryKey = "";
+    this.sync();
+    this._renderInbox();
+  }
+
+  setAwayBannerText(text) {
+    this.awayBannerText = String(text || "").trim();
+    this._lastInboxKey = "";
+    this._renderInbox();
+  }
+
   setFilter(nextFilter) {
     this.activeFilter = nextFilter;
     for (const other of this.filterBtns) {
@@ -273,22 +313,69 @@ export class RosterController {
     this.sync();
   }
 
+  setInboxFilter(nextFilter) {
+    this.inboxFilter = nextFilter;
+    for (const other of this.inboxFilterBtns) {
+      const isActive = (other.dataset.inboxFilter || "all") === nextFilter;
+      other.classList.toggle("active", isActive);
+      other.setAttribute("aria-pressed", String(isActive));
+    }
+    this._lastInboxKey = "";
+    this._renderInbox();
+  }
+
+  getUnreadDeliverablesCount() {
+    let count = 0;
+    for (const d of this.deliverables) {
+      if (!this.seenDeliverableIds.has(d.id)) count++;
+    }
+    return count;
+  }
+
+  markDeliverableSeen(id) {
+    if (!id || this.seenDeliverableIds.has(id)) return;
+    this.seenDeliverableIds.add(id);
+    this._syncDeliverableBadges();
+    this._lastInboxKey = "";
+    this._renderInbox();
+  }
+
+  markAllDeliverablesSeen() {
+    for (const d of this.deliverables) {
+      if (d?.id) this.seenDeliverableIds.add(d.id);
+    }
+    this._syncDeliverableBadges();
+    this._lastInboxKey = "";
+    this._renderInbox();
+  }
+
+  _syncDeliverableBadges() {
+    const total = this.deliverables.length;
+    const unread = this.getUnreadDeliverablesCount();
+    this.office.deliverablesCount = total;
+    this.office.unreadDeliverablesCount = unread;
+    if (this.inboxCountEl) {
+      this.inboxCountEl.textContent = String(unread > 0 ? unread : total);
+      this.inboxCountEl.classList.toggle("count-badge-muted", unread === 0);
+    }
+  }
+
   setDeliverables(list) {
     this.deliverables = Array.isArray(list) ? list : [];
-    this.office.deliverablesCount = this.deliverables.length;
-    if (this.inboxCountEl) {
-      this.inboxCountEl.textContent = String(this.deliverables.length);
+    const liveIds = new Set(this.deliverables.map((d) => d.id));
+    for (const seenId of [...this.seenDeliverableIds]) {
+      if (!liveIds.has(seenId)) this.seenDeliverableIds.delete(seenId);
     }
+    this._syncDeliverableBadges();
+    this._lastInboxKey = "";
     this._renderInbox();
   }
 
   prependDeliverable(item) {
     if (!item || typeof item !== "object") return;
     this.deliverables = [item, ...this.deliverables.filter((d) => d.id !== item.id)].slice(0, 100);
-    this.office.deliverablesCount = this.deliverables.length;
-    if (this.inboxCountEl) {
-      this.inboxCountEl.textContent = String(this.deliverables.length);
-    }
+    this._syncDeliverableBadges();
+    this._lastInboxKey = "";
     this._renderInbox();
   }
 
@@ -390,181 +477,11 @@ export class RosterController {
   }
 
   _createRow(worker) {
-    const row = document.createElement("button");
-    row.type = "button";
-    row.className = "roster-row";
-    row.setAttribute("role", "listitem");
-    row.dataset.agentId = worker.id;
-
-    const img = document.createElement("img");
-    img.className = "roster-portrait";
-    img.width = 42;
-    img.height = 42;
-    img.decoding = "async";
-    img.addEventListener("error", () => {
-      const fallback = fallbackPortraitDataUri(worker.character);
-      if (img.src !== fallback) img.src = fallback;
-    });
-
-    const main = document.createElement("div");
-    main.className = "roster-main";
-
-    const topLine = document.createElement("div");
-    topLine.className = "roster-top-line";
-
-    const nameEl = document.createElement("span");
-    nameEl.className = "roster-name";
-
-    const statusEl = document.createElement("span");
-    statusEl.className = "status-pill";
-
-    topLine.append(nameEl, statusEl);
-
-    const metaLine = document.createElement("div");
-    metaLine.className = "roster-meta-line";
-
-    const charEl = document.createElement("span");
-    charEl.className = "character-badge";
-
-    const harnessEl = document.createElement("span");
-    harnessEl.className = "harness-chip";
-
-    const projectEl = document.createElement("span");
-    projectEl.className = "project-chip hidden";
-
-    const approvalEl = document.createElement("span");
-    approvalEl.className = "approval-chip hidden";
-    approvalEl.textContent = "✋ Approval";
-
-    const activityEl = document.createElement("span");
-    activityEl.className = "activity-chip";
-
-    metaLine.append(charEl, harnessEl, projectEl, approvalEl, activityEl);
-
-    const snippetEl = document.createElement("span");
-    snippetEl.className = "roster-snippet";
-
-    const barRow = document.createElement("div");
-    barRow.className = "roster-bar-row";
-
-    const ctxBar = document.createElement("div");
-    ctxBar.className = "ctx-bar";
-    const ctxFill = document.createElement("div");
-    ctxFill.className = "ctx-bar-fill";
-    ctxBar.appendChild(ctxFill);
-
-    const metricEl = document.createElement("span");
-    metricEl.className = "roster-metric";
-
-    barRow.append(ctxBar, metricEl);
-
-    main.append(topLine, metaLine, snippetEl, barRow);
-    row.append(img, main);
-
-    row.addEventListener("click", () => {
-      this.openDrawer(worker.id, { triggerEl: row, moveFocus: true });
-    });
-
-    row.addEventListener("mouseenter", () => {
-      this.office.hoveredId = worker.id;
-    });
-
-    row.addEventListener("mouseleave", () => {
-      if (this.office.hoveredId === worker.id) this.office.hoveredId = null;
-    });
-
-    return {
-      row,
-      img,
-      nameEl,
-      charEl,
-      harnessEl,
-      projectEl,
-      approvalEl,
-      activityEl,
-      statusEl,
-      snippetEl,
-      ctxBar,
-      ctxFill,
-      metricEl,
-      rawPortraitUrl: "",
-    };
+    return createRosterRow(this, worker);
   }
 
   _updateRow(entry, worker) {
-    const meta = getStatusMeta(worker.state);
-    const actMeta = getActivityMeta(worker.activity);
-    const charLabel = formatCharacterBadge(worker.character);
-    const portraitUrl = sanitizeAssetUrl(worker.character?.portraitUrl) || fallbackPortraitDataUri(worker.character);
-
-    if (entry.rawPortraitUrl !== portraitUrl) {
-      entry.rawPortraitUrl = portraitUrl;
-      entry.img.src = portraitUrl;
-    }
-    entry.img.alt = `${worker.character?.displayName || worker.name} portrait`;
-
-    if (entry.nameEl.textContent !== worker.name) {
-      entry.nameEl.textContent = worker.name;
-    }
-
-    if (entry.charEl.textContent !== charLabel) {
-      entry.charEl.textContent = charLabel;
-    }
-
-    const harnessLabel = formatHarnessLabel(worker.harness);
-    const harnessClass = `harness-chip harness-${String(worker.harness || "codex").toLowerCase()}`;
-    if (entry.harnessEl.textContent !== harnessLabel) entry.harnessEl.textContent = harnessLabel;
-    if (entry.harnessEl.className !== harnessClass) entry.harnessEl.className = harnessClass;
-
-    if (worker.project) {
-      if (entry.projectEl.textContent !== worker.project) entry.projectEl.textContent = worker.project;
-      entry.projectEl.classList.remove("hidden");
-    } else {
-      entry.projectEl.classList.add("hidden");
-    }
-    entry.approvalEl.classList.toggle("hidden", !worker.needsApproval);
-
-    const actText = `${actMeta.icon} ${actMeta.label}`;
-    if (entry.activityEl.textContent !== actText) entry.activityEl.textContent = actText;
-
-    const statusText = `${meta.icon} ${meta.label}`;
-    const statusClass = `status-pill ${meta.cls}`;
-    if (entry.statusEl.textContent !== statusText) entry.statusEl.textContent = statusText;
-    if (entry.statusEl.className !== statusClass) entry.statusEl.className = statusClass;
-
-    const latestSnippet = worker.needsApproval && worker.approvalPrompt
-      ? `✋ ${worker.approvalPrompt}`
-      : (worker.lastTool
-        ? `${worker.lastTool} · ${worker.bubble?.text || worker.task || ""}`.trim()
-        : (worker.bubble?.text || worker.task || "Ready in Waddle Dee Town"));
-    if (entry.snippetEl.textContent !== latestSnippet) {
-      entry.snippetEl.textContent = latestSnippet;
-    }
-
-    const pct = contextRatio(worker.tokens);
-    const fillClass = `ctx-bar-fill ${ctxBarClass(pct)}`;
-    if (entry.ctxFill.className !== fillClass) entry.ctxFill.className = fillClass;
-    const widthVal = `${pct}%`;
-    if (entry.ctxFill.style.width !== widthVal) entry.ctxFill.style.width = widthVal;
-    const estPrefix = worker.tokens?.estimated ? "~" : "";
-    const tokTitle = `${estPrefix}${formatTokensCompact(worker.tokens?.total)} / ${formatTokensCompact(worker.tokens?.contextLimit)} tokens (${pct}%)`;
-    if (entry.ctxBar.title !== tokTitle) entry.ctxBar.title = tokTitle;
-
-    const endMs = worker.completedAt || Date.now();
-    const elapsed = formatDuration(endMs - (worker.spawnedAt || endMs));
-    const metricText = worker.tokens?.total > 0
-      ? `${estPrefix}${formatTokensCompact(worker.tokens.total)} · ${elapsed}`
-      : elapsed;
-    if (entry.metricEl.textContent !== metricText) entry.metricEl.textContent = metricText;
-
-    const hasCollision = this.office.collidingAgentIds.has(worker.id);
-    entry.row.classList.toggle("has-collision", hasCollision);
-    entry.row.classList.toggle("needs-approval", Boolean(worker.needsApproval));
-    entry.row.classList.toggle("needs-attention", isAttentionWorker(worker));
-
-    const isSelected = this.selectedAgentId === worker.id;
-    entry.row.classList.toggle("selected", isSelected);
-    entry.row.setAttribute("aria-expanded", String(isSelected));
+    updateRosterRow(this, entry, worker);
   }
 
   getVisibleCount() {
@@ -588,6 +505,9 @@ export class RosterController {
     const attentionCount = this.getAttentionCount();
     if (this.attentionCountEl) {
       this.attentionCountEl.textContent = String(attentionCount);
+    }
+    if (this.rosterAlertDotEl) {
+      this.rosterAlertDotEl.classList.toggle("hidden", attentionCount === 0);
     }
 
     // Attention-first sorting: Failed (0) -> Approval/Stalled (1) -> Waiting (2) -> Working (3) -> Completed (4) -> Resting (5), then slot
@@ -660,6 +580,10 @@ export class RosterController {
       if (selected) this._renderDrawer(selected);
       else this.closeDrawer(false);
     }
+
+    if (this.inboxOpen) {
+      this._renderInbox();
+    }
   }
 
   openInbox({ triggerEl = null, moveFocus = false } = {}) {
@@ -667,6 +591,7 @@ export class RosterController {
     if (this.selectedAgentId) this.closeDrawer(false);
     this.inboxOpen = true;
     if (triggerEl) this.lastTriggerEl = triggerEl;
+    this._lastInboxKey = "";
     this._renderInbox();
     this.inboxDrawerEl.classList.remove("hidden");
     if (this.inboxBtn) this.inboxBtn.setAttribute("aria-expanded", "true");
@@ -684,93 +609,9 @@ export class RosterController {
     this.lastTriggerEl = null;
   }
 
+
   _renderInbox() {
-    if (!this.inboxListEl) return;
-    const key = this.deliverables.map((d) => `${d.id}:${d.status}`).join("|");
-    if (key === this._lastInboxKey) return;
-    this._lastInboxKey = key;
-
-    this.inboxListEl.replaceChildren();
-    if (this.deliverables.length === 0) {
-      const empty = document.createElement("p");
-      empty.className = "drawer-empty";
-      empty.textContent = "No deliverables delivered to Kirby's Warp Star Pavilion yet.";
-      this.inboxListEl.appendChild(empty);
-      return;
-    }
-
-    const fragment = document.createDocumentFragment();
-    for (const d of this.deliverables) {
-      const card = document.createElement("article");
-      card.className = `inbox-card ${d.status === "failed" ? "inbox-failed" : "inbox-completed"}`;
-      card.setAttribute("role", "listitem");
-
-      const top = document.createElement("div");
-      top.className = "inbox-card-top";
-
-      const title = document.createElement("strong");
-      title.className = "inbox-card-name";
-      title.textContent = d.agentName || d.agentId;
-
-      const status = document.createElement("span");
-      status.className = `status-pill ${d.status === "failed" ? "st-failed" : "st-completed"}`;
-      status.textContent = d.status === "failed" ? "✕ Failed" : "✓ Delivered";
-
-      top.append(title, status);
-
-      const meta = document.createElement("div");
-      meta.className = "inbox-card-meta";
-      const hChip = document.createElement("span");
-      hChip.className = `harness-chip harness-${String(d.harness || "codex").toLowerCase()}`;
-      hChip.textContent = formatHarnessLabel(d.harness);
-      const stats = document.createElement("span");
-      stats.className = "roster-metric";
-      const dur = formatDuration(d.durationMs || 0);
-      stats.textContent = d.tokensTotal > 0 ? `${formatTokensCompact(d.tokensTotal)} tok · ${dur}` : dur;
-      meta.append(hChip, stats);
-
-      const sum = document.createElement("p");
-      sum.className = "inbox-card-summary";
-      sum.textContent = d.error ? d.error : (d.summary || d.task || "Completed");
-
-      card.append(top, meta, sum);
-
-      if (Array.isArray(d.files) && d.files.length > 0) {
-        const filesWrap = document.createElement("div");
-        filesWrap.className = "file-chip-list";
-        for (const f of d.files.slice(0, 5)) {
-          const chip = document.createElement("span");
-          chip.className = "file-chip";
-          chip.textContent = f;
-          filesWrap.appendChild(chip);
-        }
-        card.appendChild(filesWrap);
-      }
-
-      const actions = document.createElement("div");
-      actions.className = "drawer-actions";
-      const inspectBtn = document.createElement("button");
-      inspectBtn.type = "button";
-      inspectBtn.className = "btn-action";
-      inspectBtn.textContent = "Inspect Agent";
-      inspectBtn.addEventListener("click", () => {
-        if (this.office.get(d.agentId)) {
-          this.openDrawer(d.agentId, { moveFocus: true });
-        }
-      });
-      const copyBtn = document.createElement("button");
-      copyBtn.type = "button";
-      copyBtn.className = "btn-action";
-      copyBtn.textContent = "Copy Summary";
-      copyBtn.addEventListener("click", () => {
-        copyText(d.error || d.summary || d.task || "", copyBtn, "Copy Summary");
-      });
-      actions.append(inspectBtn, copyBtn);
-      card.appendChild(actions);
-
-      fragment.appendChild(card);
-    }
-    this.inboxListEl.appendChild(fragment);
+    renderDeliveryDesk(this);
   }
 
   openDrawer(agentId, { triggerEl = null, moveFocus = false } = {}) {
@@ -778,6 +619,9 @@ export class RosterController {
     if (!worker || !this.drawerEl) return;
     if (this.inboxOpen) this.closeInbox(false);
 
+    if (this.selectedAgentId !== worker.id) {
+      this.showTechDetailsForAgentId = null;
+    }
     this.selectedAgentId = worker.id;
     this.office.selectedId = worker.id;
     if (triggerEl) {
@@ -789,6 +633,7 @@ export class RosterController {
 
     this._lastHistoryKey = "";
     this._lastFilesKey = "";
+    this._lastLinksKey = "";
     this._renderDrawer(worker);
     this.drawerEl.classList.remove("hidden");
     this._syncSelectionHighlight();
@@ -804,9 +649,11 @@ export class RosterController {
     this.drawerEl.classList.add("hidden");
     const prevTrigger = this.lastTriggerEl;
     this.selectedAgentId = null;
+    this.showTechDetailsForAgentId = null;
     this.office.selectedId = null;
     this._lastHistoryKey = "";
     this._lastFilesKey = "";
+    this._lastLinksKey = "";
     this._syncSelectionHighlight();
     this.onSelectChange(null);
 
@@ -824,150 +671,9 @@ export class RosterController {
     }
   }
 
+
   _renderDrawer(worker) {
-    const meta = getStatusMeta(worker.state);
-    const actMeta = getActivityMeta(worker.activity);
-    const charLabel = formatCharacterBadge(worker.character);
-    const portraitUrl = sanitizeAssetUrl(worker.character?.portraitUrl) || fallbackPortraitDataUri(worker.character);
-
-    if (this.drawerPortraitEl) {
-      if (this.drawerPortraitEl.dataset.rawSrc !== portraitUrl) {
-        this.drawerPortraitEl.dataset.rawSrc = portraitUrl;
-        this.drawerPortraitEl.onerror = () => {
-          const fb = fallbackPortraitDataUri(worker.character);
-          if (this.drawerPortraitEl.src !== fb) this.drawerPortraitEl.src = fb;
-        };
-        this.drawerPortraitEl.src = portraitUrl;
-      }
-      this.drawerPortraitEl.alt = `${worker.character?.displayName || worker.name} portrait`;
-    }
-
-    if (this.drawerNameEl) this.drawerNameEl.textContent = worker.name;
-    if (this.drawerCharacterEl) this.drawerCharacterEl.textContent = charLabel;
-    if (this.drawerHarnessEl) {
-      this.drawerHarnessEl.textContent = formatHarnessLabel(worker.harness);
-      this.drawerHarnessEl.className = `harness-chip harness-${String(worker.harness || "codex").toLowerCase()}`;
-    }
-    if (this.drawerStatusEl) {
-      this.drawerStatusEl.textContent = `${meta.icon} ${meta.label}`;
-      this.drawerStatusEl.className = `status-pill ${meta.cls}`;
-    }
-    if (this.drawerActivityEl) {
-      this.drawerActivityEl.textContent = `${actMeta.icon} ${actMeta.label}`;
-    }
-    if (this.drawerElapsedEl) {
-      const endMs = worker.completedAt || Date.now();
-      this.drawerElapsedEl.textContent = formatDuration(endMs - (worker.spawnedAt || endMs));
-    }
-    const pct = contextRatio(worker.tokens);
-    const estPrefix = worker.tokens?.estimated ? "~" : "";
-    if (this.drawerTokensEl) {
-      this.drawerTokensEl.textContent = `${estPrefix}${formatTokensCompact(worker.tokens?.total)} / ${formatTokensCompact(worker.tokens?.contextLimit)} (${pct}%)`;
-    }
-    if (this.drawerCtxBarEl) {
-      this.drawerCtxBarEl.setAttribute("aria-valuenow", String(pct));
-    }
-    if (this.drawerCtxFillEl) {
-      this.drawerCtxFillEl.className = `ctx-bar-fill ${ctxBarClass(pct)}`;
-      this.drawerCtxFillEl.style.width = `${pct}%`;
-    }
-    if (this.drawerToolEl) {
-      if (worker.needsApproval && worker.approvalPrompt) {
-        this.drawerToolEl.textContent = `✋ Approval requested: ${worker.approvalPrompt}`;
-        this.drawerToolEl.classList.remove("hidden");
-      } else if (worker.lastTool) {
-        this.drawerToolEl.textContent = `Last tool: ${worker.lastTool}`;
-        this.drawerToolEl.classList.remove("hidden");
-      } else {
-        this.drawerToolEl.classList.add("hidden");
-      }
-    }
-    if (this.copyErrorBtn) {
-      this.copyErrorBtn.classList.toggle("hidden", !worker.lastError);
-    }
-    if (this.copyResumeBtn) {
-      this.copyResumeBtn.classList.toggle("hidden", !(worker.resumeCommand || worker.sessionPath));
-    }
-    if (this.drawerTaskEl) {
-      this.drawerTaskEl.textContent = worker.task || "No task description provided.";
-    }
-
-    this._renderFiles(worker);
-    this._renderHistory(worker);
-  }
-
-  _renderFiles(worker) {
-    if (!this.drawerFilesSectionEl || !this.drawerFilesEl) return;
-    const files = worker.filesTouched || [];
-    const key = `${worker.id}:${files.join("|")}`;
-    if (key === this._lastFilesKey) return;
-    this._lastFilesKey = key;
-
-    if (files.length === 0) {
-      this.drawerFilesSectionEl.classList.add("hidden");
-      return;
-    }
-    this.drawerFilesSectionEl.classList.remove("hidden");
-    if (this.drawerFilesCountEl) this.drawerFilesCountEl.textContent = String(files.length);
-    this.drawerFilesEl.replaceChildren();
-    for (const f of files) {
-      const chip = document.createElement("button");
-      chip.type = "button";
-      const isConflict = this.collisions.some((c) => c.file === f && c.agentIds.includes(worker.id));
-      chip.className = isConflict ? "file-chip file-chip-conflict" : "file-chip";
-      const label = isConflict ? `⚠ ${f}` : f;
-      chip.textContent = label;
-      chip.title = "Click to copy file path";
-      chip.addEventListener("click", () => copyText(f, chip, label));
-      this.drawerFilesEl.appendChild(chip);
-    }
-  }
-
-  _renderHistory(worker) {
-    if (!this.drawerHistoryEl) return;
-    const len = worker.history.length;
-    const lastEntry = len ? worker.history[len - 1] : "";
-    const historyKey = `${worker.id}:${len}:${lastEntry}`;
-    if (historyKey === this._lastHistoryKey) return;
-    this._lastHistoryKey = historyKey;
-
-    const stickToBottom = this.drawerBodyEl
-      ? this.drawerBodyEl.scrollTop + this.drawerBodyEl.clientHeight >= this.drawerBodyEl.scrollHeight - 28
-      : false;
-
-    if (this.drawerHistoryCountEl) {
-      this.drawerHistoryCountEl.textContent = len === 1 ? "1 update" : `${len} updates`;
-    }
-
-    this.drawerHistoryEl.replaceChildren();
-    if (len === 0) {
-      const empty = document.createElement("p");
-      empty.className = "drawer-empty";
-      empty.textContent = "No progress updates recorded yet.";
-      this.drawerHistoryEl.appendChild(empty);
-      return;
-    }
-
-    const fragment = document.createDocumentFragment();
-    worker.history.forEach((line, idx) => {
-      const article = document.createElement("article");
-      article.className = "history-entry";
-      article.setAttribute("role", "listitem");
-
-      const indexEl = document.createElement("span");
-      indexEl.className = "history-index";
-      indexEl.textContent = `Update #${idx + 1}`;
-
-      const pre = document.createElement("pre");
-      pre.textContent = line;
-
-      article.append(indexEl, pre);
-      fragment.appendChild(article);
-    });
-    this.drawerHistoryEl.appendChild(fragment);
-
-    if (stickToBottom && this.drawerBodyEl) {
-      this.drawerBodyEl.scrollTop = this.drawerBodyEl.scrollHeight;
-    }
+    renderAgentDrawer(this, worker);
   }
 }
+
