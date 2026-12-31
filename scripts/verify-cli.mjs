@@ -54,8 +54,9 @@ export async function waitForHttp(url, timeoutMs = 10000) {
   throw new Error(`Timed out waiting for ${url}`);
 }
 
-export async function launchChrome(debugPort = 9240 + Math.floor(Math.random() * 60)) {
+async function spawnChromeAttempt(debugPort) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "kirby-agents-cdp-"));
+  let stderrTail = "";
   const chrome = spawn(
     findChrome(),
     [
@@ -63,28 +64,69 @@ export async function launchChrome(debugPort = 9240 + Math.floor(Math.random() *
       "--disable-gpu",
       "--no-sandbox",
       "--no-first-run",
+      "--no-default-browser-check",
       "--disable-dev-shm-usage",
+      "--remote-debugging-address=127.0.0.1",
       `--remote-debugging-port=${debugPort}`,
       `--user-data-dir=${profile}`,
       "about:blank",
     ],
-    { stdio: "ignore" }
+    { stdio: ["ignore", "ignore", "pipe"] }
   );
 
-  let tabs;
-  for (let i = 0; i < 50; i++) {
+  chrome.stderr?.on("data", (chunk) => {
+    stderrTail = (stderrTail + String(chunk)).slice(-2000);
+  });
+
+  let pageTab = null;
+  for (let i = 0; i < 125; i++) {
+    if (chrome.exitCode !== null) break;
     try {
       const res = await fetch(`http://127.0.0.1:${debugPort}/json/list`);
-      tabs = await res.json();
-      if (tabs?.[0]?.webSocketDebuggerUrl) break;
+      const tabs = await res.json();
+      if (Array.isArray(tabs)) {
+        pageTab = tabs.find((t) => t.type === "page" && t.webSocketDebuggerUrl)
+          || tabs.find((t) => t.webSocketDebuggerUrl)
+          || null;
+        if (pageTab) break;
+      }
     } catch {
       /* retry */
     }
     await sleep(200);
   }
-  assert(tabs?.[0]?.webSocketDebuggerUrl, "Chrome CDP debugger did not start");
 
-  const ws = new WebSocket(tabs[0].webSocketDebuggerUrl);
+  if (!pageTab?.webSocketDebuggerUrl) {
+    const detail = `exitCode=${chrome.exitCode}${stderrTail ? ` stderr=${stderrTail.trim().slice(-400)}` : ""}`;
+    try { chrome.kill("SIGKILL"); } catch { /* ignore */ }
+    await sleep(150);
+    fs.rmSync(profile, { recursive: true, force: true });
+    throw new Error(`Chrome CDP debugger did not start on port ${debugPort} (${detail})`);
+  }
+
+  return { chrome, profile, wsUrl: pageTab.webSocketDebuggerUrl };
+}
+
+export async function launchChrome(debugPort = null) {
+  let attempt;
+  let lastErr;
+  for (let tries = 0; tries < 2; tries++) {
+    const port = (tries === 0 && Number.isFinite(debugPort))
+      ? debugPort
+      : 9300 + Math.floor(Math.random() * 2000);
+    try {
+      attempt = await spawnChromeAttempt(port);
+      break;
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  if (!attempt) {
+    assert.fail(lastErr?.message || "Chrome CDP debugger did not start");
+  }
+  const { chrome, profile, wsUrl } = attempt;
+
+  const ws = new WebSocket(wsUrl);
   await new Promise((resolve, reject) => {
     ws.addEventListener("open", resolve, { once: true });
     ws.addEventListener("error", reject, { once: true });
