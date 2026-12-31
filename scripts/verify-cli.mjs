@@ -54,8 +54,17 @@ export async function waitForHttp(url, timeoutMs = 10000) {
   throw new Error(`Timed out waiting for ${url}`);
 }
 
-export async function launchChrome(debugPort = 9240 + Math.floor(Math.random() * 60)) {
+function removeProfileDir(profile) {
+  try {
+    fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  } catch {
+    /* best-effort temp directory cleanup */
+  }
+}
+
+async function spawnChromeAttempt(debugPort) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "kirby-agents-cdp-"));
+  let stderrTail = "";
   const chrome = spawn(
     findChrome(),
     [
@@ -63,28 +72,69 @@ export async function launchChrome(debugPort = 9240 + Math.floor(Math.random() *
       "--disable-gpu",
       "--no-sandbox",
       "--no-first-run",
+      "--no-default-browser-check",
       "--disable-dev-shm-usage",
+      "--remote-debugging-address=127.0.0.1",
       `--remote-debugging-port=${debugPort}`,
       `--user-data-dir=${profile}`,
       "about:blank",
     ],
-    { stdio: "ignore" }
+    { stdio: ["ignore", "ignore", "pipe"] }
   );
 
-  let tabs;
-  for (let i = 0; i < 50; i++) {
+  chrome.stderr?.on("data", (chunk) => {
+    stderrTail = (stderrTail + String(chunk)).slice(-2000);
+  });
+
+  let pageTab = null;
+  for (let i = 0; i < 125; i++) {
+    if (chrome.exitCode !== null) break;
     try {
       const res = await fetch(`http://127.0.0.1:${debugPort}/json/list`);
-      tabs = await res.json();
-      if (tabs?.[0]?.webSocketDebuggerUrl) break;
+      const tabs = await res.json();
+      if (Array.isArray(tabs)) {
+        pageTab = tabs.find((t) => t.type === "page" && t.webSocketDebuggerUrl)
+          || tabs.find((t) => t.webSocketDebuggerUrl)
+          || null;
+        if (pageTab) break;
+      }
     } catch {
       /* retry */
     }
     await sleep(200);
   }
-  assert(tabs?.[0]?.webSocketDebuggerUrl, "Chrome CDP debugger did not start");
 
-  const ws = new WebSocket(tabs[0].webSocketDebuggerUrl);
+  if (!pageTab?.webSocketDebuggerUrl) {
+    const detail = `exitCode=${chrome.exitCode}${stderrTail ? ` stderr=${stderrTail.trim().slice(-400)}` : ""}`;
+    try { chrome.kill("SIGKILL"); } catch { /* ignore */ }
+    await sleep(150);
+    removeProfileDir(profile);
+    throw new Error(`Chrome CDP debugger did not start on port ${debugPort} (${detail})`);
+  }
+
+  return { chrome, profile, wsUrl: pageTab.webSocketDebuggerUrl };
+}
+
+export async function launchChrome(debugPort = null) {
+  let attempt;
+  let lastErr;
+  for (let tries = 0; tries < 2; tries++) {
+    const port = (tries === 0 && Number.isFinite(debugPort))
+      ? debugPort
+      : 9300 + Math.floor(Math.random() * 2000);
+    try {
+      attempt = await spawnChromeAttempt(port);
+      break;
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  if (!attempt) {
+    assert.fail(lastErr?.message || "Chrome CDP debugger did not start");
+  }
+  const { chrome, profile, wsUrl } = attempt;
+
+  const ws = new WebSocket(wsUrl);
   await new Promise((resolve, reject) => {
     ws.addEventListener("open", resolve, { once: true });
     ws.addEventListener("error", reject, { once: true });
@@ -171,19 +221,24 @@ export async function launchChrome(debugPort = 9240 + Math.floor(Math.random() *
       } catch {
         /* ignore */
       }
-      chrome.kill("SIGKILL");
-      await sleep(150);
-      fs.rmSync(profile, { recursive: true, force: true });
+      try {
+        chrome.kill("SIGKILL");
+      } catch {
+        /* ignore */
+      }
+      await sleep(200);
+      removeProfileDir(profile);
     },
   };
 }
 
-export async function withDemoServer({ agents = 16, port = 18820 + Math.floor(Math.random() * 100), replay = null, speed = 20 } = {}, fn) {
+export async function withDemoServer({ agents = 16, scenario = null, port = 18820 + Math.floor(Math.random() * 100), replay = null, speed = 20 } = {}, fn) {
   const args = [path.join(ROOT, "server", "server.mjs"), "--port", String(port), "--no-sidebar"];
   if (replay) {
     args.push("--replay", replay, "--speed", String(speed));
   } else {
     args.push("--demo", "--agents", String(agents));
+    if (scenario) args.push("--scenario", String(scenario));
   }
 
   const server = spawn(process.execPath, args, { stdio: "pipe" });
@@ -211,6 +266,14 @@ export async function collectAndVerifyUiInvariants(cdp) {
 }
 
 export async function runUiInteractionFuzz(cdp) {
+  await cdp.evaluate(`(() => {
+    const ws = document.querySelector('#workspace');
+    if (ws && ws.dataset.roster !== 'open') {
+      document.querySelector('#roster-toggle')?.click();
+    }
+  })()`);
+  await sleep(100);
+
   const filters = ["attention", "working", "completed", "failed", "stalled", "all"];
   for (const f of filters) {
     await cdp.evaluate(
@@ -235,6 +298,10 @@ export async function runUiInteractionFuzz(cdp) {
   // Open first and last roster rows, then Escape
   for (const idx of [0, -1]) {
     const clicked = await cdp.evaluate(`(() => {
+      const ws = document.querySelector('#workspace');
+      if (ws && ws.dataset.roster !== 'open') {
+        document.querySelector('#roster-toggle')?.click();
+      }
       const btns = [...document.querySelectorAll('#agent-roster button')];
       const target = btns.at(${idx});
       if (!target) return false;
@@ -288,7 +355,7 @@ async function runWithTarget(opts, fn) {
     }
     const agents = Number(opts.agents || 16);
     return await withDemoServer(
-      { agents, replay: opts.replay || null, speed: Number(opts.speed || 20) },
+      { agents, scenario: opts.scenario || null, replay: opts.replay || null, speed: Number(opts.speed || 20) },
       async ({ url, state }) => fn({ cdp, url, state })
     );
   } finally {
@@ -303,15 +370,11 @@ async function openAndWaitReady(cdp, url, expectedAgents, viewportSpec = "1440x9
   if (expectedAgents > 0) {
     const op = dynamic ? ">=" : "===";
     await cdp.waitFor(
-      `document.querySelectorAll('#agent-roster button').length ${op} ${expectedAgents}`,
-      `${op} ${expectedAgents} roster buttons`
-    );
-    await cdp.waitFor(
-      "[...document.querySelectorAll('#agent-roster img')].every(i => i.complete && i.naturalWidth > 0)",
-      "roster portraits loaded"
+      `window.__officeDebug && window.__officeDebug().agentCount ${op} ${expectedAgents}`,
+      `${op} ${expectedAgents} agents ready`
     );
   }
-  await sleep(300);
+  await sleep(350);
 }
 
 async function main() {

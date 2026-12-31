@@ -1,0 +1,270 @@
+/* ========================================= Responsive Breakpoints */
+
+/* Compact Tablet / Narrow Sidebar (<= 820px): keep town steady & full-height, roster overlays */
+@media (max-width: 820px) {
+  .split-resizer {
+    display: none !important;
+  }
+
+  .workspace,
+  .workspace[data-layout="auto"],
+  .workspace[data-layout="grid"][data-roster="open"] {
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .workspace[data-layout="grid"][data-roster="open"] .stage-panel,
+  .stage-panel {
+    flex: 1 1 auto;
+    height: 100%;
+    padding: 0;
+  }
+
+  .workspace[data-layout="grid"][data-roster="open"] .stage-wrap,
+  .stage-wrap {
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    aspect-ratio: auto;
+  }
+
+  .workspace[data-roster="open"] .roster-panel {
+    position: fixed;
+    top: 44px;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    border-left: none;
+    border-top: 2px solid var(--px-outline);
+    z-index: 16;
+    box-shadow: 0 -4px 18px rgba(42, 25, 56, 0.22);
+  }
+
+  .agent-roster,
+  .workspace[data-layout="grid"][data-roster="open"] .agent-roster {
+    overflow-y: auto;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+    align-content: start;
+    padding: 9px 10px 22px;
+  }
+
+  .roster-empty {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Narrow Codex Sidebar & Mobile (<= 600px, cleanly down to 320px) */
+@media (max-width: 600px) {
+  .desktop-only,
+  .btn-label-desktop {
+    display: none !important;
+  }
+
+  .topbar {
+    flex-wrap: nowrap;
+    padding: 5px 8px;
+    gap: 6px;
+    min-height: 42px;
+  }
+
+  .topbar-brand {
+    flex: 1 1 auto;
+    gap: 6px;
+    flex-wrap: nowrap;
+  }
+
+  .brand-emblem {
+    width: 24px;
+    height: 24px;
+    font-size: 13px;
+  }
+
+  .brand-titles h1 {
+    font-size: 13.5px;
+  }
+
+  .topbar-controls {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+
+  .topbar-pills {
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+
+  .btn-ghost {
+    font-size: 11px;
+    padding: 3px 7px;
+    gap: 3px;
+  }
+
+  .pill {
+    font-size: 10px;
+    padding: 2px 5px;
+    gap: 4px;
+  }
+
+  .roster-header {
+    padding: 8px 9px;
+    gap: 6px;
+  }
+
+  /* Sleek horizontally scrollable filter strip on narrow screens (no wrapping pile-up) */
+  .roster-filters {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 3px;
+    scrollbar-width: none;
+  }
+
+  .roster-filters::-webkit-scrollbar {
+    display: none;
+  }
+
+  .agent-roster,
+  .workspace[data-layout="grid"][data-roster="open"] .agent-roster {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 8px 8px 20px;
+    gap: 7px;
+  }
+
+  .roster-row {
+    grid-template-columns: 38px minmax(0, 1fr);
+    gap: 8px;
+    padding: 7px 8px;
+  }
+
+  .roster-portrait {
+    width: 38px;
+    height: 38px;
+  }
+
+  .district-nav {
+    bottom: 8px;
+    padding: 3px;
+    gap: 3px;
+  }
+
+  .district-btn {
+    font-size: 10.5px;
+    padding: 3px 7px;
+  }
+
+  .edge-alert {
+    padding: 4px 7px;
+    font-size: 10.5px;
+  }
+
+  /* Compact bottom sheet on narrow sidebar so town remains visible above */
+  .drawer {
+    top: auto;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    width: 100%;
+    max-height: 45dvh;
+    border-left: none;
+    border-top: 3px solid var(--px-outline);
+    border-radius: 10px 10px 0 0;
+    box-shadow: 0 -5px 0 rgba(60, 36, 77, 0.14), 0 -14px 28px rgba(42, 25, 56, 0.22);
+    animation: drawer-sheet-up 0.16s ease-out;
+  }
+
+  .drawer.inbox-drawer {
+    max-height: 54dvh;
+  }
+
+  .inbox-toolbar {
+    padding: 6px 10px;
+    gap: 5px;
+  }
+
+  @keyframes drawer-sheet-up {
+    from { transform: translateY(20px); opacity: 0.78; }
+    to { transform: translateY(0); opacity: 1; }
+  }
+
+  .drawer-head {
+    padding: 9px 11px;
+  }
+
+  .drawer-portrait {
+    width: 40px;
+    height: 40px;
+  }
+
+  .drawer-body {
+    padding: 10px 11px 18px;
+  }
+}
+
+@media (max-width: 375px) {
+  .roster-toggle-label {
+    display: none;
+  }
+
+  .brand-titles h1 {
+    font-size: 12.5px;
+  }
+
+  .control-select-sm {
+    max-width: 68px;
+  }
+}
+
+button.file-chip {
+  cursor: pointer;
+}
+
+button.file-chip:hover {
+  background: var(--bg-soft-rose);
+  border-color: var(--rose-strong);
+  color: var(--rose-strong);
+}
+
+/* Kiosk Mode (?kiosk=1) — full-viewport stage for second monitors / TVs */
+body.kiosk-mode .topbar,
+body.kiosk-mode .roster-panel,
+body.kiosk-mode .split-resizer,
+body.kiosk-mode .stage-footer {
+  display: none !important;
+}
+
+body.kiosk-mode .workspace {
+  height: 100dvh;
+}
+
+body.kiosk-mode .stage-panel {
+  padding: 0;
+}
+
+body.kiosk-mode .stage-wrap {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+}
+
+/* =================================================== Reduced Motion Support */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .roster-row:hover {
+    transform: none;
+  }
+
+  .pill-ok::before,
+  .alert-dot {
+    animation: none;
+  }
+}

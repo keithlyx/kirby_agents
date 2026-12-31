@@ -12,12 +12,14 @@
       <span class="brand-emblem" aria-hidden="true">★</span>
       <div class="brand-titles">
         <h1>Kirby Agents</h1>
-        <span id="session-label" class="session-label" title="Active session">Connecting…</span>
+        <span id="session-label" class="session-label desktop-only" title="Active session">Connecting…</span>
       </div>
+      <span id="conn-pill" class="pill pill-warn" role="status" aria-live="polite">Connecting…</span>
+      <span id="privacy-pill" class="pill pill-privacy hidden" title="Meeting / Screen-Share Mode is active — sensitive details are hidden">🔒 Safe</span>
     </div>
 
     <div class="topbar-controls">
-      <div class="session-picker">
+      <div class="session-picker desktop-only">
         <label class="sr-only" for="session-select">Active session</label>
         <select id="session-select" class="control-select" aria-label="Switch root session">
           <option value="">Live session</option>
@@ -39,36 +41,79 @@
       </div>
 
       <div class="topbar-pills">
-        <button id="layout-toggle" type="button" class="btn-ghost" title="Cycle layout: Auto split, Focus stage, or Roster grid" aria-label="Switch layout mode">
-          <span aria-hidden="true">⊞</span> <span id="layout-label">Auto</span>
+        <button id="mode-toggle" type="button" class="btn-ghost desktop-only" title="Cycle view style: Auto (per agent), Studio (Knowledge Work), or Code (SWE)" aria-label="Switch display mode">
+          <span aria-hidden="true">✦</span> <span id="mode-label">Auto</span>
         </button>
-        <button id="inbox-btn" type="button" class="btn-ghost" aria-haspopup="dialog" aria-expanded="false">
-          <span aria-hidden="true">★</span> Inbox <span id="inbox-count" class="count-badge">0</span>
+        <button id="privacy-toggle" type="button" class="btn-ghost desktop-only" aria-pressed="false" title="Toggle Meeting / Screen-Share Mode (hides sensitive prompts, links, and filenames while keeping animations live)">
+          <span aria-hidden="true">🔒</span> <span id="privacy-label">Share Safe</span>
         </button>
-        <button id="sound-toggle" type="button" class="btn-ghost" aria-pressed="false" title="Toggle completion and alert chimes">
+        <button id="pacing-toggle" type="button" class="btn-ghost desktop-only" title="Cycle Focus Pacing: Calm Digest (chime on gate or crew finish), Live Alerts, or Quiet (silent)" aria-label="Switch focus pacing">
+          <span aria-hidden="true">☾</span> <span id="pacing-label">Calm</span>
+        </button>
+        <button id="layout-toggle" type="button" class="btn-ghost desktop-only" title="Cycle layout: Town focus, Auto split, or Roster grid" aria-label="Switch layout mode">
+          <span aria-hidden="true">⊞</span> <span id="layout-label">Town</span>
+        </button>
+        <button id="inbox-btn" type="button" class="btn-ghost" aria-haspopup="dialog" aria-expanded="false" title="Open Kirby's Delivery Desk">
+          <span aria-hidden="true">★</span> <span class="btn-label-desktop">Desk</span> <span id="inbox-count" class="count-badge">0</span>
+        </button>
+        <button id="roster-toggle" type="button" class="btn-ghost" aria-controls="roster-panel" aria-expanded="false" title="Toggle Star Ally Roster">
+          <span aria-hidden="true">☰</span> <span class="roster-toggle-label">Roster</span> <span id="agent-count" class="count-badge count-badge-muted">0</span><span id="roster-alert-dot" class="alert-dot hidden" aria-hidden="true"></span>
+        </button>
+        <button id="sound-toggle" type="button" class="btn-ghost desktop-only" aria-pressed="false" title="Toggle completion and alert chimes">
           <span aria-hidden="true">♪</span> <span id="sound-label">Muted</span>
         </button>
-        <button id="notify-toggle" type="button" class="btn-ghost" aria-pressed="false" title="Toggle desktop OS notifications for approvals, failures, stalls, and conflicts">
+        <button id="notify-toggle" type="button" class="btn-ghost desktop-only" aria-pressed="false" title="Toggle desktop OS notifications for approvals, failures, stalls, and conflicts">
           <span aria-hidden="true">!</span> <span id="notify-label">Alerts Off</span>
         </button>
-        <span id="redact-pill" class="pill pill-warn hidden" title="Sensitive text and file paths are redacted">Redacted</span>
-        <span id="conn-pill" class="pill pill-warn" role="status" aria-live="polite">Connecting…</span>
-        <span id="agent-count" class="pill pill-count">0 agents</span>
+        <span id="redact-pill" class="pill pill-warn hidden desktop-only" title="Sensitive text and file paths are redacted by server">Redacted</span>
       </div>
     </div>
   </header>
 
-  <div id="workspace" class="workspace" data-layout="auto">
+  <div id="workspace" class="workspace" data-layout="stage" data-roster="closed">
     <main id="stage-panel" class="stage-panel" aria-label="Kirby Agents Waddle Dee Town live stage">
       <div id="stage-wrap" class="stage-wrap">
-        <canvas id="office-canvas" width="1280" height="720" aria-label="Kirby Agents Waddle Dee Town pixel-art stage"></canvas>
+        <canvas id="office-canvas" width="1280" height="720" tabindex="0" aria-label="Kirby Agents Waddle Dee Town pixel-art stage. Drag or use arrow keys to pan, click any character to inspect."></canvas>
+
+        <div id="stage-hover-tip" class="stage-hover-tip hidden" aria-hidden="true">
+          <div class="hover-tip-head">
+            <strong id="hover-tip-name"></strong>
+            <span id="hover-tip-status" class="status-pill st-working"></span>
+          </div>
+          <div id="hover-tip-detail" class="hover-tip-detail"></div>
+        </div>
+
+        <button id="edge-alert-left" type="button" class="edge-alert edge-alert-left hidden" aria-label="Jump to off-screen alert to the west">
+          <span aria-hidden="true">‹</span> <span id="edge-alert-left-label">0 !</span>
+        </button>
+        <button id="edge-alert-right" type="button" class="edge-alert edge-alert-right hidden" aria-label="Jump to off-screen alert to the east">
+          <span id="edge-alert-right-label">0 !</span> <span aria-hidden="true">›</span>
+        </button>
+
+        <nav id="district-nav" class="district-nav" role="group" aria-label="Town areas">
+          <button type="button" class="district-btn" data-district="west" aria-pressed="false" title="West Meadow">
+            <span class="district-label">West</span>
+            <span class="district-count" data-district-count="west">0</span>
+            <span class="district-pip hidden" data-district-pip="west" aria-hidden="true"></span>
+          </button>
+          <button type="button" class="district-btn active" data-district="square" aria-pressed="true" title="Town Square">
+            <span class="district-label">Square</span>
+            <span class="district-count" data-district-count="square">0</span>
+            <span class="district-pip hidden" data-district-pip="square" aria-hidden="true"></span>
+          </button>
+          <button type="button" class="district-btn" data-district="east" aria-pressed="false" title="Café &amp; Lawn">
+            <span class="district-label">Café</span>
+            <span class="district-count" data-district-count="east">0</span>
+            <span class="district-pip hidden" data-district-pip="east" aria-hidden="true"></span>
+          </button>
+        </nav>
 
         <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
 
         <div id="idle-hint" class="stage-overlay hidden" role="status">
           <div class="overlay-card">
             <h2>Waiting for Kirby Agents…</h2>
-            <p>Start a multi-agent task in Codex, Claude Code, Antigravity, OpenCode, or Gemini CLI to watch Star Allies arrive in Waddle Dee Town, or preview with <code>npm run demo:16</code>.</p>
+            <p>Start a multi-agent task in Codex, Claude Code, Antigravity, OpenCode, or Gemini CLI to watch Star Allies arrive in Waddle Dee Town, or preview with <code>npm run demo:hybrid</code>.</p>
           </div>
         </div>
 
@@ -82,7 +127,7 @@
       </div>
 
       <footer class="stage-footer">
-        <span class="stage-hint">Click any character to inspect, or Kirby's Warp Star Pavilion for Inbox</span>
+        <span class="stage-hint">Click any character to inspect, or Kirby's Warp Star Pavilion for Delivery Desk</span>
         <span id="coordinator-chip" class="coordinator-chip">Coordinator: Kirby</span>
       </footer>
     </main>
@@ -101,7 +146,10 @@
       <div class="roster-header">
         <div class="roster-title-row">
           <h2 id="roster-heading">Star Ally Roster</h2>
-          <span id="roster-summary" class="roster-summary">0 / 0</span>
+          <div class="roster-title-actions">
+            <span id="roster-summary" class="roster-summary">0 / 0</span>
+            <button id="roster-close" type="button" class="drawer-close roster-close-btn" aria-label="Hide roster">×</button>
+          </div>
         </div>
 
         <div id="collision-banner" class="collision-banner hidden" role="alert">
@@ -152,6 +200,7 @@
         </div>
         <div class="drawer-badge-row">
           <span id="drawer-character" class="character-badge">—</span>
+          <span id="drawer-parcel" class="parcel-chip hidden">Code</span>
           <span id="drawer-harness" class="harness-chip">codex</span>
         </div>
       </div>
@@ -160,7 +209,7 @@
 
     <div id="drawer-body" class="drawer-body">
       <section class="drawer-section" aria-labelledby="drawer-telemetry-heading">
-        <h3 id="drawer-telemetry-heading">Activity &amp; Context</h3>
+        <h3 id="drawer-telemetry-heading">Activity &amp; Status</h3>
         <div class="telemetry-grid">
           <div class="telemetry-stat">
             <span class="telemetry-label">Activity</span>
@@ -170,7 +219,7 @@
             <span class="telemetry-label">Elapsed</span>
             <span id="drawer-elapsed" class="telemetry-value">—</span>
           </div>
-          <div class="telemetry-stat telemetry-stat-wide">
+          <div id="drawer-tokens-stat" class="telemetry-stat telemetry-stat-wide">
             <div class="telemetry-bar-head">
               <span class="telemetry-label">Context / Tokens</span>
               <span id="drawer-tokens" class="telemetry-value">0</span>
@@ -182,14 +231,24 @@
         </div>
         <p id="drawer-tool" class="drawer-tool hidden"></p>
         <div class="drawer-actions">
+          <button id="jump-source-btn" type="button" class="btn-action btn-action-accent hidden">↗ Jump to Thread</button>
           <button id="copy-output-btn" type="button" class="btn-action">Copy Output</button>
           <button id="copy-error-btn" type="button" class="btn-action btn-action-danger hidden">Copy Error</button>
           <button id="copy-resume-btn" type="button" class="btn-action hidden">Copy Resume Cmd</button>
+          <button id="drawer-tech-toggle" type="button" class="btn-action hidden" aria-pressed="false">Technical Details</button>
         </div>
       </section>
 
+      <section id="drawer-links-section" class="drawer-section hidden" aria-labelledby="drawer-links-heading">
+        <div class="drawer-section-head">
+          <h3 id="drawer-links-heading">Links &amp; Outputs</h3>
+          <span id="drawer-links-count" class="drawer-history-count">0</span>
+        </div>
+        <div id="drawer-links" class="artifact-link-list"></div>
+      </section>
+
       <section class="drawer-section" aria-labelledby="drawer-task-heading">
-        <h3 id="drawer-task-heading">Assigned Task</h3>
+        <h3 id="drawer-task-heading">Current Focus</h3>
         <p id="drawer-task" class="drawer-task">—</p>
       </section>
 
@@ -203,7 +262,7 @@
 
       <section class="drawer-section drawer-history-section" aria-labelledby="drawer-history-heading">
         <div class="drawer-section-head">
-          <h3 id="drawer-history-heading">Live Progress &amp; History</h3>
+          <h3 id="drawer-history-heading">Recent Updates</h3>
           <span id="drawer-history-count" class="drawer-history-count">0 updates</span>
         </div>
         <div id="drawer-history" class="drawer-history" role="list" aria-live="polite"></div>
@@ -221,12 +280,40 @@
     <div class="drawer-head inbox-head">
       <div class="inbox-emblem" aria-hidden="true">★</div>
       <div class="drawer-title-group">
-        <h2 id="inbox-heading">Pavilion Deliverable Inbox</h2>
-        <span id="inbox-subtitle" class="character-badge inbox-subtitle">Completed &amp; failed outputs</span>
+        <h2 id="inbox-heading">Kirby's Delivery Desk</h2>
+        <span id="inbox-subtitle" class="character-badge inbox-subtitle">Ready for you · Click to open outputs</span>
       </div>
-      <button id="inbox-close" type="button" class="drawer-close" aria-label="Close deliverable inbox">×</button>
+      <button id="inbox-close" type="button" class="drawer-close" aria-label="Close Kirby's Delivery Desk">×</button>
     </div>
+
+    <div class="inbox-toolbar">
+      <div class="inbox-summary-bar">
+        <span id="inbox-summary-text" class="inbox-summary-text">0 ready · 0 at gate</span>
+        <button id="inbox-mark-seen" type="button" class="btn-action btn-action-sm hidden">Mark seen</button>
+      </div>
+      <div class="inbox-quick-controls" role="group" aria-label="Quick presentation and pacing controls">
+        <button id="inbox-mode-toggle" type="button" class="btn-action btn-action-sm" title="Switch view style between Auto, Studio (Knowledge Work), and Code (SWE)">Mode: Auto</button>
+        <button id="inbox-privacy-toggle" type="button" class="btn-action btn-action-sm" aria-pressed="false" title="Toggle Meeting / Screen-Share Mode to hide sensitive text & links">🔒 Share: Off</button>
+        <button id="inbox-pacing-toggle" type="button" class="btn-action btn-action-sm" title="Cycle Focus Pacing: Calm Digest, Live Alerts, or Quiet">☾ Calm</button>
+      </div>
+      <div id="inbox-filters" class="inbox-filters" role="group" aria-label="Filter deliverables">
+        <button type="button" class="filter-btn active" data-inbox-filter="all" aria-pressed="true">All</button>
+        <button type="button" class="filter-btn" data-inbox-filter="ready" aria-pressed="false">Ready</button>
+        <button type="button" class="filter-btn" data-inbox-filter="knowledge" aria-pressed="false">Docs &amp; Decks</button>
+        <button type="button" class="filter-btn" data-inbox-filter="code" aria-pressed="false">Code</button>
+        <button type="button" class="filter-btn" data-inbox-filter="failed" aria-pressed="false">Issues</button>
+      </div>
+    </div>
+
     <div id="inbox-body" class="drawer-body">
+      <div id="inbox-away-banner" class="inbox-away-banner hidden" role="status"></div>
+      <section id="inbox-gate-section" class="inbox-gate-section hidden" aria-labelledby="inbox-gate-heading">
+        <div class="inbox-gate-head">
+          <h3 id="inbox-gate-heading">Waiting at Star Gate</h3>
+          <span id="inbox-gate-count" class="filter-count">0</span>
+        </div>
+        <div id="inbox-gate-list" class="inbox-gate-list" role="list"></div>
+      </section>
       <div id="inbox-list" class="inbox-list" role="list"></div>
     </div>
   </aside>

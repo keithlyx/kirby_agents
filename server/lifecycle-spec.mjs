@@ -62,7 +62,21 @@ export const HARNESS_NAMES = Object.freeze([
 ]);
 export const HARNESS_NAME_SET = new Set(HARNESS_NAMES);
 
+export const WORK_MODES = Object.freeze(["swe", "knowledge"]);
+export const WORK_MODE_SET = new Set(WORK_MODES);
+
+export const PARCEL_KINDS = Object.freeze([
+  "code",
+  "doc",
+  "sheet",
+  "deck",
+  "mail",
+  "research",
+]);
+export const PARCEL_KIND_SET = new Set(PARCEL_KINDS);
+
 export const MAX_FILES_TOUCHED = 50;
+export const MAX_ARTIFACT_LINKS = 8;
 
 /**
  * Classifies a tool/function call name into a canonical activity bucket.
@@ -74,16 +88,237 @@ export const MAX_FILES_TOUCHED = 50;
 export function classifyToolActivity(toolName) {
   const n = String(toolName || "").toLowerCase();
   if (/ask_question|question|confirm|approval|permission|prompt_user/.test(n)) return "waiting";
-  if (/edit|write|patch|replace|create_file|delete_file|multiedit|multi_replace|apply_patch/.test(n)) {
+  if (/edit|write|patch|replace|create_file|delete_file|multiedit|multi_replace|apply_patch|gdocs|gsheets|gslides|draft|compose/.test(n)) {
     return "editing";
   }
   if (/shell|bash|exec|run_command|run_shell_command|command|terminal|pty|test|build/.test(n)) {
     return "running";
   }
-  if (/read|view|list|ls|glob|grep|find|search|inspect|browse|fetch|webfetch|websearch/.test(n)) {
+  if (/read|view|list|ls|glob|grep|find|search|inspect|browse|fetch|webfetch|websearch|gdrive|gmail|gcalendar/.test(n)) {
     return "reading";
   }
   return "thinking";
+}
+
+/**
+ * Strictly validates an external http(s) URL (rejects javascript:, data:, file:, etc.).
+ *
+ * @param {unknown} raw
+ * @returns {string}
+ */
+export function sanitizeHttpUrl(raw) {
+  if (typeof raw !== "string") return "";
+  const cleaned = raw.trim().replace(/[),.;:!?]+$/, "");
+  if (!cleaned || cleaned.length > 500 || /[\s\r\n\0<>]/.test(cleaned)) return "";
+  try {
+    const u = new URL(cleaned);
+    if (u.protocol !== "https:" && u.protocol !== "http:") return "";
+    return u.toString();
+  } catch {
+    return "";
+  }
+}
+
+function inferLinkMeta(urlStr, explicitLabel = "", explicitKind = "") {
+  let host = "";
+  let pathname = "";
+  try {
+    const u = new URL(urlStr);
+    host = u.hostname.toLowerCase();
+    pathname = u.pathname.toLowerCase();
+  } catch {
+    return null;
+  }
+
+  let label = String(explicitLabel || "").trim().slice(0, 48);
+  let kind = PARCEL_KIND_SET.has(explicitKind) ? explicitKind : "";
+
+  if (host === "docs.google.com") {
+    if (pathname.includes("/document")) {
+      if (!label) label = "Google Doc";
+      if (!kind) kind = "doc";
+    } else if (pathname.includes("/spreadsheets")) {
+      if (!label) label = "Google Sheet";
+      if (!kind) kind = "sheet";
+    } else if (pathname.includes("/presentation")) {
+      if (!label) label = "Google Slides";
+      if (!kind) kind = "deck";
+    } else {
+      if (!label) label = "Google Docs";
+      if (!kind) kind = "doc";
+    }
+  } else if (host === "drive.google.com") {
+    if (!label) label = "Google Drive";
+    if (!kind) kind = "research";
+  } else if (host === "mail.google.com") {
+    if (!label) label = "Gmail";
+    if (!kind) kind = "mail";
+  } else if (host === "calendar.google.com") {
+    if (!label) label = "Calendar";
+    if (!kind) kind = "mail";
+  } else if (host === "github.com") {
+    const prMatch = pathname.match(/\/pull\/(\d+)/);
+    const issueMatch = pathname.match(/\/issues\/(\d+)/);
+    if (!label) {
+      label = prMatch ? `PR #${prMatch[1]}` : issueMatch ? `Issue #${issueMatch[1]}` : "GitHub";
+    }
+    if (!kind) kind = "code";
+  } else if (host.endsWith("figma.com")) {
+    if (!label) label = "Figma";
+    if (!kind) kind = "deck";
+  } else if (host.endsWith("notion.so") || host.endsWith("notion.site")) {
+    if (!label) label = "Notion";
+    if (!kind) kind = "doc";
+  } else {
+    if (!label) label = host.replace(/^www\./, "").slice(0, 32) || "Link";
+    if (!kind) kind = "research";
+  }
+
+  return { url: urlStr, label, kind };
+}
+
+/**
+ * Extracts validated, deduplicated http(s) artifact links from strings, arrays,
+ * or tool input objects.
+ *
+ * @param {unknown} input
+ * @param {number} [maxLinks]
+ * @returns {Array<{ url: string, label: string, kind: string }>}
+ */
+export function extractArtifactLinks(input, maxLinks = MAX_ARTIFACT_LINKS) {
+  const out = [];
+  const seen = new Set();
+
+  function addLink(rawUrl, label = "", kind = "") {
+    if (out.length >= maxLinks) return;
+    const safeUrl = sanitizeHttpUrl(rawUrl);
+    if (!safeUrl || seen.has(safeUrl)) return;
+    const meta = inferLinkMeta(safeUrl, label, kind);
+    if (!meta) return;
+    seen.add(safeUrl);
+    out.push(meta);
+  }
+
+  function scanString(str) {
+    if (typeof str !== "string" || !str) return;
+    const re = /https?:\/\/[^\s"'<>)\]]+/gi;
+    let m;
+    while ((m = re.exec(str)) !== null && out.length < maxLinks) {
+      addLink(m[0]);
+    }
+  }
+
+  function walk(val, depth = 0) {
+    if (!val || depth > 3 || out.length >= maxLinks) return;
+    if (typeof val === "string") {
+      scanString(val);
+      return;
+    }
+    if (Array.isArray(val)) {
+      for (const item of val) {
+        if (item && typeof item === "object" && typeof item.url === "string") {
+          addLink(item.url, item.label || item.title || "", item.kind || "");
+        } else {
+          walk(item, depth + 1);
+        }
+      }
+      return;
+    }
+    if (typeof val === "object") {
+      const obj = /** @type {Record<string, unknown>} */ (val);
+      if (typeof obj.url === "string") {
+        addLink(obj.url, String(obj.label || obj.title || ""), String(obj.kind || ""));
+      }
+      for (const key of ["links", "urls", "href", "html_url", "webViewLink", "documentUrl", "summary", "text", "output", "message"]) {
+        if (obj[key]) walk(obj[key], depth + 1);
+      }
+    }
+  }
+
+  walk(input, 0);
+  return out;
+}
+
+/**
+ * Classifies an agent's work mode ("swe" vs "knowledge"), deliverable parcel
+ * kind ("code"|"doc"|"sheet"|"deck"|"mail"|"research"), and source app cue
+ * from tool names, touched files, links, and task/text descriptions.
+ *
+ * @param {{ toolName?: string, toolInput?: unknown, files?: string[], task?: string, text?: string, links?: Array<{ url?: string, kind?: string }> }} [ctx]
+ * @returns {{ workMode: "swe" | "knowledge", parcelKind: "code" | "doc" | "sheet" | "deck" | "mail" | "research", sourceApp: string }}
+ */
+export function classifyWorkProfile({
+  toolName = "",
+  toolInput = null,
+  files = [],
+  task = "",
+  text = "",
+  links = [],
+} = {}) {
+  const tool = String(toolName || "").toLowerCase();
+  const fileStr = Array.isArray(files) ? files.join(" ").toLowerCase() : "";
+  const prose = `${String(task || "")} ${String(text || "")}`.toLowerCase();
+  const linkUrls = Array.isArray(links)
+    ? links.map((l) => String(typeof l === "string" ? l : (l?.url || ""))).join(" ").toLowerCase()
+    : "";
+  const inputStr = typeof toolInput === "string"
+    ? toolInput.toLowerCase()
+    : (toolInput && typeof toolInput === "object" ? JSON.stringify(toolInput).slice(0, 600).toLowerCase() : "");
+  const combined = `${tool} ${fileStr} ${linkUrls} ${inputStr}`;
+
+  // 1. High-signal Knowledge Work apps & document types
+  if (/gslides|docs\.google\.com\/presentation|\.pptx\b|\.key\b|figma\.com/.test(combined)) {
+    return { workMode: "knowledge", parcelKind: "deck", sourceApp: "slides" };
+  }
+  if (/gsheets|docs\.google\.com\/spreadsheets|\.xlsx\b|\.csv\b/.test(combined)) {
+    return { workMode: "knowledge", parcelKind: "sheet", sourceApp: "sheets" };
+  }
+  if (/gdocs|docs\.google\.com\/document|\.docx\b|notion\.so|notion\.site/.test(combined)) {
+    return { workMode: "knowledge", parcelKind: "doc", sourceApp: "docs" };
+  }
+  if (/gmail|mail\.google\.com/.test(combined)) {
+    return { workMode: "knowledge", parcelKind: "mail", sourceApp: "gmail" };
+  }
+  if (/gcalendar|calendar\.google\.com/.test(combined)) {
+    return { workMode: "knowledge", parcelKind: "mail", sourceApp: "calendar" };
+  }
+  if (/gdrive|drive\.google\.com/.test(combined)) {
+    return { workMode: "knowledge", parcelKind: "research", sourceApp: "drive" };
+  }
+  if (/google_search|websearch|webfetch|\bbrowse\b|\bbrowser\b/.test(tool)) {
+    return { workMode: "knowledge", parcelKind: "research", sourceApp: "web" };
+  }
+
+  // 2. High-signal Software Engineering tools & code files
+  const hasCodeExt = /\.(?:js|mjs|cjs|ts|tsx|jsx|py|go|rs|java|kt|swift|rb|php|c|cpp|h|hpp|cs|css|scss|html|sql|toml|yaml|yml|json|sh|ps1)\b|dockerfile|makefile/.test(fileStr);
+  const hasSweTool = /apply_patch|replace_file_content|multi_replace|run_command|run_shell_command|\bbash\b|\bshell\b|\bexec\b|\bgit\b|\bgh\b|\bnpm\b|\bpytest\b|\bcargo\b|\bdocker\b/.test(tool);
+  const hasGithub = /github\.com/.test(linkUrls);
+
+  if (hasGithub) {
+    return { workMode: "swe", parcelKind: "code", sourceApp: "github" };
+  }
+  if (hasCodeExt || hasSweTool) {
+    return { workMode: "swe", parcelKind: "code", sourceApp: /bash|shell|exec|run_command|npm|pytest|cargo|test|build/.test(tool) ? "terminal" : "" };
+  }
+
+  // 3. Prose / task fallback for Knowledge Work workflows when no code files/tools are present
+  if (/\b(slide|slides|deck|pitch deck|presentation|keynote)\b/.test(prose)) {
+    return { workMode: "knowledge", parcelKind: "deck", sourceApp: "slides" };
+  }
+  if (/\b(spreadsheet|forecast|kpi|budget|financial model|metrics table)\b/.test(prose)) {
+    return { workMode: "knowledge", parcelKind: "sheet", sourceApp: "sheets" };
+  }
+  if (/\b(email|newsletter|outreach|calendar|meeting brief|agenda|invite)\b/.test(prose)) {
+    return { workMode: "knowledge", parcelKind: "mail", sourceApp: /\b(calendar|meeting|agenda|invite)\b/.test(prose) ? "calendar" : "gmail" };
+  }
+  if (/\b(competitor|market research|interview|synthesis|literature review|research brief|user study)\b/.test(prose)) {
+    return { workMode: "knowledge", parcelKind: "research", sourceApp: "web" };
+  }
+  if (/\b(prd|memo|proposal|strategy doc|launch brief|press release|blog post|executive summary)\b/.test(prose)) {
+    return { workMode: "knowledge", parcelKind: "doc", sourceApp: "docs" };
+  }
+
+  return { workMode: "swe", parcelKind: "code", sourceApp: "" };
 }
 
 /**
@@ -305,6 +540,12 @@ export function checkStoreSnapshotInvariants(
     if (agent.harness !== undefined && !HARNESS_NAME_SET.has(agent.harness)) {
       violations.push(`Agent ${agent.id} has invalid harness "${agent.harness}"`);
     }
+    if (agent.workMode !== undefined && !WORK_MODE_SET.has(agent.workMode)) {
+      violations.push(`Agent ${agent.id} has invalid workMode "${agent.workMode}"`);
+    }
+    if (agent.parcelKind !== undefined && !PARCEL_KIND_SET.has(agent.parcelKind)) {
+      violations.push(`Agent ${agent.id} has invalid parcelKind "${agent.parcelKind}"`);
+    }
     if (agent.tokens && typeof agent.tokens === "object") {
       const total = Number(agent.tokens.total ?? 0);
       if (!Number.isFinite(total) || total < 0) {
@@ -358,6 +599,7 @@ export function checkUiDebugInvariants(
   const deskOwners = new Map();
   const padOwners = new Map();
   const restOwners = new Map();
+  const gateOwners = new Map();
   const slotOwners = new Map();
 
   for (const a of debugState.agents) {
@@ -375,6 +617,7 @@ export function checkUiDebugInvariants(
     const hasDesk = Number.isInteger(a.deskIdx) && a.deskIdx >= 0;
     const hasPad = Number.isInteger(a.padIdx) && a.padIdx >= 0;
     const hasRest = Number.isInteger(a.restSpotIdx) && a.restSpotIdx >= 0;
+    const hasGate = Number.isInteger(a.gateSlotIdx) && a.gateSlotIdx >= 0;
 
     if (hasDesk && hasPad) {
       violations.push(`Agent ${a.id} simultaneously occupies desk ${a.deskIdx} and pad ${a.padIdx}`);
@@ -419,6 +662,15 @@ export function checkUiDebugInvariants(
         );
       }
       restOwners.set(a.restSpotIdx, a.id);
+    }
+
+    if (hasGate) {
+      if (gateOwners.has(a.gateSlotIdx)) {
+        violations.push(
+          `Star Gate collision on slot ${a.gateSlotIdx}: ${gateOwners.get(a.gateSlotIdx)} & ${a.id}`
+        );
+      }
+      gateOwners.set(a.gateSlotIdx, a.id);
     }
   }
 

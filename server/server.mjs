@@ -69,6 +69,7 @@ export function parseArgs(argv = []) {
     host: String(opt("host", "127.0.0.1")),
     demo: argv.includes("--demo"),
     agents: Number(opt("agents", 16)),
+    scenario: opt("scenario", null),
     replay: opt("replay", null),
     speed: Number(opt("speed", 20)),
     harness: String(opt("harness", "auto")),
@@ -227,6 +228,7 @@ export async function startServer(options = {}) {
     host = "127.0.0.1",
     demo = false,
     agents = 16,
+    scenario = null,
     replay = null,
     speed = 20,
     harness = "auto",
@@ -274,7 +276,7 @@ export async function startServer(options = {}) {
 
   if (demo) {
     mode = "demo";
-    demoAdapter = createDemoSwarmAdapter({ store, agents });
+    demoAdapter = createDemoSwarmAdapter({ store, agents, scenario });
     activeAdapter = demoAdapter;
   } else if (replay) {
     mode = "replay";

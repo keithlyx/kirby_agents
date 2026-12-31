@@ -82,7 +82,7 @@ function buildWebviewHtml(port) {
     const vscodeApi = acquireVsCodeApi();
     window.addEventListener("message", (ev) => {
       if (!ev.data || typeof ev.data !== "object") return;
-      if (ev.data.type === "openFile" || ev.data.type === "runResume") {
+      if (ev.data.type === "openFile" || ev.data.type === "runResume" || ev.data.type === "openExternal") {
         vscodeApi.postMessage(ev.data);
       }
     });
@@ -95,7 +95,12 @@ async function handleWebviewMessage(msg) {
   if (!msg || typeof msg !== "object") return;
   if (msg.type === "openFile" && typeof msg.filePath === "string") {
     try {
-      const doc = await vscode.workspace.openTextDocument(msg.filePath);
+      let target = msg.filePath;
+      if (!path.isAbsolute(target) && vscode.workspace.workspaceFolders && vscode.workspace.workspaceFolders.length > 0) {
+        const candidate = path.join(vscode.workspace.workspaceFolders[0].uri.fsPath, target);
+        if (fs.existsSync(candidate)) target = candidate;
+      }
+      const doc = await vscode.workspace.openTextDocument(target);
       await vscode.window.showTextDocument(doc, { preview: true });
     } catch {
       vscode.window.showWarningMessage(`Kirby Agents: Could not open ${msg.filePath}`);
@@ -104,6 +109,12 @@ async function handleWebviewMessage(msg) {
     const term = vscode.window.createTerminal("Kirby Agents Resume");
     term.show();
     term.sendText(msg.command, false);
+  } else if (msg.type === "openExternal" && typeof msg.url === "string" && /^https?:\/\//i.test(msg.url)) {
+    try {
+      await vscode.env.openExternal(vscode.Uri.parse(msg.url));
+    } catch {
+      vscode.window.showWarningMessage("Kirby Agents: Could not open external link.");
+    }
   }
 }
 

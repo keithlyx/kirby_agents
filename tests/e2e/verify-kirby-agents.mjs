@@ -2,9 +2,12 @@
 /**
  * Kirby Agents — Headless Chrome CDP End-to-End & Visual Verification Matrix
  *
- * Reuses scripts/verify-cli.mjs to verify 1-, 8-, 16-, and 30-agent Waddle Dee Town
- * demo sessions across desktop (1440x930) and narrow sidebar (460x900, 380x900)
- * viewports, including live spatial/roster invariant checks and UI interaction fuzzing.
+ * Verifies the town-first "hamster cage" experience across:
+ *   - 6-agent narrow Codex sidebar prototype (400x840, roster hidden, 4 bench + 1 delivering + 1 at Star Gate)
+ *   - 1-, 8-, 16-, and 30-agent scenarios across 320x760 through 1920x1080
+ *   - Direct canvas character click -> bottom-sheet inspector
+ *   - Roster toggle open/close, portraits, filters, search, inbox, and UI fuzzing
+ *   - Steady same-scale camera across 6 vs 30 agents, district switching, and off-screen alert jumps
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -23,7 +26,97 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ARTIFACT_DIR = path.join(__dirname, "artifacts");
 fs.mkdirSync(ARTIFACT_DIR, { recursive: true });
 
-async function runScenario(cdp, agentCount, serverPort) {
+async function dispatchCanvasClick(cdp, clientX, clientY) {
+  await cdp.evaluate(`(() => {
+    const canvas = document.querySelector('#office-canvas');
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const x = rect.left + ${Number(clientX)};
+    const y = rect.top + ${Number(clientY)};
+    canvas.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 1, button: 0, clientX: x, clientY: y, bubbles: true }));
+    canvas.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, button: 0, clientX: x, clientY: y, bubbles: true }));
+  })()`);
+}
+
+async function runSidebarPrototypeScenario(cdp, serverPort) {
+  cdp.errors.length = 0;
+
+  return await withDemoServer({ agents: 6, scenario: "sidebar", port: serverPort }, async ({ url, state }) => {
+    assert.equal(state.agents.length, 6, "Expected 6 agents in sidebar prototype");
+
+    await cdp.setViewport(400, 840);
+    await cdp.call("Page.navigate", { url });
+    await cdp.waitFor(
+      "window.__officeDebug && window.__officeDebug().agentCount === 6",
+      "6 sidebar prototype agents loaded"
+    );
+    await sleep(650);
+
+    const overflow = await cdp.evaluate("document.documentElement.scrollWidth <= window.innerWidth");
+    assert.equal(overflow, true, "Horizontal overflow in 400x840 sidebar prototype");
+
+    const dbg = await collectAndVerifyUiInvariants(cdp);
+    assert.equal(dbg.rosterOpen, false, "Roster must be closed by default in town-first view");
+
+    const rosterHidden = await cdp.evaluate(
+      "getComputedStyle(document.querySelector('#roster-panel')).display === 'none'"
+    );
+    assert.equal(rosterHidden, true, "#roster-panel should be hidden by default");
+
+    const canvasRatio = await cdp.evaluate(
+      "document.querySelector('#office-canvas').getBoundingClientRect().height / window.innerHeight"
+    );
+    assert.ok(canvasRatio >= 0.85, `Expected canvas to fill >=85% height in sidebar, got ${canvasRatio.toFixed(2)}`);
+
+    const benchWorkers = dbg.agents.filter((a) => a.onDesk && a.state === "working" && !a.waitingForInput);
+    const delivering = dbg.agents.filter((a) => a.state === "delivering" || a.state === "celebrating");
+    const atGate = dbg.agents.filter((a) => a.waitingForInput && a.atGate);
+    assert.equal(benchWorkers.length, 4, `Expected 4 bench workers, got ${benchWorkers.length}`);
+    assert.equal(delivering.length, 1, `Expected 1 delivering agent, got ${delivering.length}`);
+    assert.equal(atGate.length, 1, `Expected 1 agent waiting at Star Gate, got ${atGate.length}`);
+
+    await cdp.screenshot(path.join(ARTIFACT_DIR, "prototype-sidebar-6.png"));
+
+    // Click directly on a character on the canvas (Star Gate Reviewer or Bench 0 Scout)
+    const target = atGate[0];
+    await dispatchCanvasClick(cdp, target.screenX, target.screenY - 26);
+    await cdp.waitFor(
+      "!document.querySelector('#drawer').classList.contains('hidden')",
+      "drawer opens after clicking character on canvas"
+    );
+    await sleep(220);
+    const drawerName = await cdp.evaluate("document.querySelector('#drawer-name').textContent");
+    assert.ok(drawerName && drawerName.includes(target.name), `Expected drawer for ${target.name}, got ${drawerName}`);
+    await cdp.screenshot(path.join(ARTIFACT_DIR, "prototype-sidebar-clicked.png"));
+
+    // Escape closes bottom sheet
+    await cdp.evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
+    await cdp.waitFor(
+      "document.querySelector('#drawer').classList.contains('hidden')",
+      "drawer closes on Escape"
+    );
+
+    // Desktop town-first check (1440x900)
+    await cdp.setViewport(1440, 900);
+    await sleep(300);
+    const desktopOverflow = await cdp.evaluate("document.documentElement.scrollWidth <= window.innerWidth");
+    assert.equal(desktopOverflow, true, "Desktop horizontal overflow in sidebar prototype");
+    await cdp.screenshot(path.join(ARTIFACT_DIR, "prototype-desktop-6.png"));
+
+    return {
+      scenario: "sidebar-6",
+      scaleAt400: dbg.camera.scale,
+      canvasHeightRatio: Number(canvasRatio.toFixed(2)),
+      benchWorkers: benchWorkers.length,
+      delivering: delivering.length,
+      atGate: atGate.length,
+      canvasClickDrawer: drawerName.trim(),
+      consoleErrors: 0,
+    };
+  });
+}
+
+async function runScenario(cdp, agentCount, serverPort, expectedSidebarScale = null) {
   cdp.errors.length = 0;
 
   return await withDemoServer({ agents: agentCount, port: serverPort }, async ({ url, state }) => {
@@ -33,9 +126,29 @@ async function runScenario(cdp, agentCount, serverPort) {
       `Expected ${agentCount} agents in /api/state, got ${state.agents.length}`
     );
 
+    // Town-first default check on desktop
     await cdp.setViewport(1440, 930);
     await cdp.call("Page.navigate", { url });
+    await cdp.waitFor(
+      `window.__officeDebug && window.__officeDebug().agentCount === ${agentCount}`,
+      `${agentCount} agents loaded`
+    );
+    await sleep(450);
 
+    let debug = await collectAndVerifyUiInvariants(cdp);
+    assert.equal(debug.rosterOpen, false, "Roster should be closed by default");
+
+    const desktopOverflow = await cdp.evaluate(
+      "document.documentElement.scrollWidth <= window.innerWidth"
+    );
+    assert.equal(desktopOverflow, true, `Desktop horizontal overflow at ${agentCount} agents`);
+
+    if (agentCount === 16 || agentCount === 30) {
+      await cdp.screenshot(path.join(ARTIFACT_DIR, `kirby-agents-${agentCount}-desktop.png`));
+    }
+
+    // Open roster via #roster-toggle and verify portraits
+    await cdp.evaluate("document.querySelector('#roster-toggle')?.click()");
     await cdp.waitFor(
       `document.querySelectorAll('#agent-roster button').length === ${agentCount}`,
       `${agentCount} roster buttons`
@@ -44,7 +157,7 @@ async function runScenario(cdp, agentCount, serverPort) {
       "[...document.querySelectorAll('#agent-roster img')].every(i => i.complete && i.naturalWidth > 0)",
       "all roster portraits loaded"
     );
-    await sleep(450);
+    await sleep(200);
 
     const portraits = await cdp.evaluate(
       "[...document.querySelectorAll('#agent-roster img')].map(i => i.getAttribute('src'))"
@@ -56,17 +169,11 @@ async function runScenario(cdp, agentCount, serverPort) {
       `Expected ${Math.min(30, agentCount)} distinct portraits for ${agentCount} agents, got ${uniquePortraits.size}`
     );
 
-    const desktopOverflow = await cdp.evaluate(
-      "document.documentElement.scrollWidth <= window.innerWidth"
-    );
-    assert.equal(desktopOverflow, true, `Desktop horizontal overflow at ${agentCount} agents`);
-
-    const debug = await collectAndVerifyUiInvariants(cdp);
-    assert.equal(debug.agentCount, agentCount, "debug agentCount mismatch");
-
-    if (agentCount === 16 || agentCount === 30) {
-      await cdp.screenshot(path.join(ARTIFACT_DIR, `kirby-agents-${agentCount}-desktop.png`));
-    }
+    // Close roster again before responsive town-first sweep
+    await cdp.evaluate("document.querySelector('#roster-toggle')?.click()");
+    await sleep(160);
+    debug = await collectAndVerifyUiInvariants(cdp);
+    assert.equal(debug.rosterOpen, false, "Roster should close via #roster-toggle");
 
     // Full responsive sweep: ultrawide, desktop, laptop, tablet, narrow sidebar, small mobile
     const responsiveWidths = [
@@ -74,9 +181,11 @@ async function runScenario(cdp, agentCount, serverPort) {
       { w: 1024, h: 768 },
       { w: 768, h: 900 },
       { w: 460, h: 900 },
+      { w: 400, h: 840 },
       { w: 380, h: 900 },
       { w: 320, h: 760 },
     ];
+    let sidebarScale30 = null;
     for (const { w, h } of responsiveWidths) {
       await cdp.setViewport(w, h);
       await sleep(160);
@@ -84,39 +193,80 @@ async function runScenario(cdp, agentCount, serverPort) {
         "document.documentElement.scrollWidth <= window.innerWidth"
       );
       assert.equal(fitsWidth, true, `Horizontal overflow at ${w}x${h} (${agentCount} agents)`);
-      const rosterVisible = await cdp.evaluate(
-        "document.querySelector('#agent-roster').getBoundingClientRect().top < window.innerHeight || document.documentElement.scrollHeight > window.innerHeight"
+      const canvasRatio = await cdp.evaluate(
+        "document.querySelector('#office-canvas').getBoundingClientRect().height / window.innerHeight"
       );
-      assert.equal(rosterVisible, true, `Roster not reachable at ${w}x${h} (${agentCount} agents)`);
-      await collectAndVerifyUiInvariants(cdp);
+      assert.ok(canvasRatio >= 0.6, `Canvas should occupy >=60% height at ${w}x${h}, got ${canvasRatio.toFixed(2)}`);
+      const vpDbg = await collectAndVerifyUiInvariants(cdp);
+      if (agentCount === 30 && w === 400) {
+        sidebarScale30 = vpDbg.camera.scale;
+        if (expectedSidebarScale !== null) {
+          assert.equal(
+            sidebarScale30,
+            expectedSidebarScale,
+            `Expected same camera scale at 400x840 for 30 agents (${sidebarScale30}) vs 6 agents (${expectedSidebarScale})`
+          );
+        }
+        await cdp.screenshot(path.join(ARTIFACT_DIR, "kirby-agents-30-sidebar.png"));
+
+        // Verify district jumping & off-screen alert pills at 30 agents
+        await cdp.evaluate("document.querySelector('[data-district=\"west\"]')?.click()");
+        await sleep(450);
+        const westDbg = await collectAndVerifyUiInvariants(cdp);
+        assert.equal(westDbg.camera.district, "west", "Clicking West should jump camera to west district");
+
+        await cdp.evaluate("document.querySelector('[data-district=\"east\"]')?.click()");
+        await sleep(450);
+        const eastDbg = await collectAndVerifyUiInvariants(cdp);
+        assert.equal(eastDbg.camera.district, "east", "Clicking Café should jump camera to east district");
+
+        const hasOffscreenAlert = eastDbg.offscreenAlerts.left > 0 || eastDbg.offscreenAlerts.right > 0;
+        assert.equal(hasOffscreenAlert, true, "Expected off-screen attention indicator at 30 agents from East district");
+        const alertBtnSel = eastDbg.offscreenAlerts.left > 0 ? "#edge-alert-left" : "#edge-alert-right";
+        const beforeX = eastDbg.camera.x;
+        await cdp.evaluate(`document.querySelector('${alertBtnSel}')?.click()`);
+        await sleep(450);
+        const jumpedDbg = await collectAndVerifyUiInvariants(cdp);
+        assert.notEqual(jumpedDbg.camera.x, beforeX, "Clicking off-screen alert pill should jump camera");
+
+        // Return to Town Square
+        await cdp.evaluate("document.querySelector('[data-district=\"square\"]')?.click()");
+        await sleep(400);
+      }
       if (agentCount === 30 && w === 768) {
         await cdp.screenshot(path.join(ARTIFACT_DIR, "kirby-agents-30-tablet.png"));
       }
     }
 
     if (agentCount === 30) {
-      // Test dynamic layout toggle cycle: auto -> stage -> grid -> auto
+      // Test dynamic layout toggle cycle on desktop: stage -> auto -> grid -> stage
       await cdp.setViewport(1440, 930);
-      await cdp.evaluate("document.querySelector('#layout-toggle')?.click()");
-      await sleep(120);
-      let dbg = await collectAndVerifyUiInvariants(cdp);
-      assert.equal(dbg.layoutMode, "stage", "layout toggle should switch to stage");
-      await cdp.evaluate("document.querySelector('#layout-toggle')?.click()");
       await sleep(160);
+      await cdp.evaluate("document.querySelector('#layout-toggle')?.click()");
+      await sleep(140);
+      let dbg = await collectAndVerifyUiInvariants(cdp);
+      assert.equal(dbg.layoutMode, "auto", "layout toggle should switch to auto split");
+      assert.equal(dbg.rosterOpen, true, "auto split should open roster");
+      await cdp.evaluate("document.querySelector('#layout-toggle')?.click()");
+      await sleep(200);
       dbg = await collectAndVerifyUiInvariants(cdp);
       assert.equal(dbg.layoutMode, "grid", "layout toggle should switch to grid");
       await cdp.screenshot(path.join(ARTIFACT_DIR, "kirby-agents-30-grid.png"));
       await cdp.evaluate("document.querySelector('#layout-toggle')?.click()");
-      await sleep(120);
+      await sleep(160);
       dbg = await collectAndVerifyUiInvariants(cdp);
-      assert.equal(dbg.layoutMode, "auto", "layout toggle should cycle back to auto");
-
-      await cdp.setViewport(420, 900);
-      await sleep(200);
-      await cdp.screenshot(path.join(ARTIFACT_DIR, "kirby-agents-30-sidebar.png"));
+      assert.equal(dbg.layoutMode, "stage", "layout toggle should cycle back to stage");
+      assert.equal(dbg.rosterOpen, false, "stage mode should hide roster");
     }
 
-    // Click exact last spawned agent (on Star Meadow Pad for 16 & 30) -> drawer opens with matching agent name
+    // Open roster and click exact last spawned agent -> drawer opens with matching agent name
+    await cdp.setViewport(1440, 930);
+    await sleep(150);
+    await cdp.evaluate("document.querySelector('#roster-toggle')?.click()");
+    await cdp.waitFor(
+      `document.querySelectorAll('#agent-roster button').length === ${agentCount}`,
+      "roster reopened"
+    );
     const lastAgent = state.agents.at(-1);
     await cdp.evaluate(
       `document.querySelector('#agent-roster button[data-agent-id=' + ${JSON.stringify(JSON.stringify(lastAgent.id))} + ']')?.click()`
@@ -132,7 +282,6 @@ async function runScenario(cdp, agentCount, serverPort) {
     );
 
     if (agentCount === 30) {
-      await cdp.setViewport(1440, 930);
       await sleep(200);
       await cdp.screenshot(path.join(ARTIFACT_DIR, "kirby-agents-30-drawer.png"));
     }
@@ -159,7 +308,6 @@ async function runScenario(cdp, agentCount, serverPort) {
       assert.ok(inboxState.collisionCount >= 1, "expected seeded file collision alert for 16+ agents");
     }
     if (agentCount === 30) {
-      await cdp.setViewport(1440, 930);
       await sleep(150);
       await cdp.screenshot(path.join(ARTIFACT_DIR, "kirby-agents-30-inbox.png"));
     }
@@ -180,8 +328,209 @@ async function runScenario(cdp, agentCount, serverPort) {
       lastAgentDrawer: drawerName.trim(),
       deliverables: inboxState.deliverablesCount,
       collisions: inboxState.collisionCount,
-      viewports: "1440px, 460px, 380px OK",
+      sidebarScale30,
+      viewports: "1920..320 OK",
       invariantsOk: true,
+      consoleErrors: 0,
+    };
+  });
+}
+
+async function runHybridDeskScenario(cdp, serverPort, expectedSidebarScale = null) {
+  cdp.errors.length = 0;
+
+  return await withDemoServer({ agents: 6, scenario: "hybrid", port: serverPort }, async ({ url, state }) => {
+    assert.equal(state.agents.length, 6, "Expected 6 agents in hybrid scenario");
+    assert.ok(state.deliverables.length >= 3, `Expected >= 3 seeded deliverables in hybrid, got ${state.deliverables.length}`);
+
+    await cdp.setViewport(400, 840);
+    await cdp.call("Page.navigate", { url });
+    await cdp.waitFor(
+      "window.__officeDebug && window.__officeDebug().agentCount === 6",
+      "6 hybrid scenario agents loaded"
+    );
+    await sleep(650);
+
+    const overflow = await cdp.evaluate("document.documentElement.scrollWidth <= window.innerWidth");
+    assert.equal(overflow, true, "Horizontal overflow in 400x840 hybrid sidebar");
+
+    const dbg = await collectAndVerifyUiInvariants(cdp);
+    assert.equal(dbg.rosterOpen, false, "Roster must stay hidden by default in hybrid scenario");
+    assert.equal(dbg.displayMode, "auto", "Default displayMode should be auto");
+    assert.equal(dbg.privacyMode, false, "Meeting Mode should be off by default");
+    assert.equal(dbg.focusPacing, "calm", "Default Focus Pacing should be calm");
+    assert.equal(dbg.gateWaitingCount, 1, "Expected 1 agent waiting at Star Gate");
+    assert.ok(
+      dbg.pavilionCatchUpLabel.includes("ready") && dbg.pavilionCatchUpLabel.includes("gate"),
+      `Expected Pavilion catch-up pill to show ready + gate, got "${dbg.pavilionCatchUpLabel}"`
+    );
+    if (expectedSidebarScale !== null) {
+      assert.equal(dbg.camera.scale, expectedSidebarScale, "Hybrid scenario must share the same steady camera scale");
+    }
+    assert.ok(dbg.agents.some((a) => a.workMode === "knowledge"), "Expected Knowledge Work agents");
+    assert.ok(dbg.agents.some((a) => a.workMode === "swe"), "Expected SWE agents");
+    assert.ok(dbg.unreadDeliverablesCount >= 3, `Expected >= 3 unread deliverables, got ${dbg.unreadDeliverablesCount}`);
+
+    await cdp.screenshot(path.join(ARTIFACT_DIR, "prototype-hybrid-sidebar.png"));
+
+    // Click directly on Kirby's Pavilion on the canvas to open Kirby's Delivery Desk
+    const pavPos = await cdp.evaluate(`(() => {
+      const dbg = window.__officeDebug();
+      const canvas = document.querySelector('#office-canvas');
+      const rect = canvas.getBoundingClientRect();
+      const cx = (840 - dbg.camera.x) * dbg.camera.scale + rect.width / 2;
+      const cy = (165 - dbg.camera.y) * dbg.camera.scale + rect.height / 2;
+      return { x: Math.round(cx), y: Math.round(cy) };
+    })()`);
+    await dispatchCanvasClick(cdp, pavPos.x, pavPos.y);
+    await cdp.waitFor(
+      "!document.querySelector('#inbox-drawer').classList.contains('hidden')",
+      "Kirby's Delivery Desk opens when clicking Pavilion"
+    );
+    await sleep(240);
+
+    const deskOverflow = await cdp.evaluate("document.documentElement.scrollWidth <= window.innerWidth");
+    assert.equal(deskOverflow, true, "Horizontal overflow with Delivery Desk open at 400x840");
+
+    const awayBannerText = await cdp.evaluate(`(() => {
+      const el = document.querySelector('#inbox-away-banner');
+      return el && !el.classList.contains('hidden') ? el.textContent.trim() : '';
+    })()`);
+    assert.ok(awayBannerText.includes("While you were away"), `Expected While You Were Away banner, got "${awayBannerText}"`);
+
+    const gateVisible = await cdp.evaluate("!document.querySelector('#inbox-gate-section').classList.contains('hidden')");
+    assert.equal(gateVisible, true, "Waiting at Star Gate section should be visible inside Delivery Desk");
+
+    const linkInfo = await cdp.evaluate(`(() => {
+      const links = [...document.querySelectorAll('#inbox-drawer a.artifact-link-btn')];
+      return links.map(a => ({
+        href: a.getAttribute('href'),
+        target: a.getAttribute('target'),
+        rel: a.getAttribute('rel'),
+        text: a.textContent.trim(),
+      }));
+    })()`);
+    assert.ok(linkInfo.length >= 3, `Expected >= 3 clickable artifact links in Delivery Desk, got ${linkInfo.length}`);
+    for (const l of linkInfo) {
+      assert.ok(/^https?:\/\//.test(l.href || ""), `Unsafe link href in Delivery Desk: ${l.href}`);
+      assert.equal(l.target, "_blank");
+      assert.ok((l.rel || "").includes("noopener"));
+    }
+
+    await cdp.screenshot(path.join(ARTIFACT_DIR, "prototype-pavilion-desk.png"));
+
+    // Test 1-click Meeting / Screen-Share Mode toggle (masks prompts/links & keeps 0 overflow)
+    await cdp.evaluate("document.querySelector('#inbox-privacy-toggle')?.click()");
+    await sleep(160);
+    const privDbg = await collectAndVerifyUiInvariants(cdp);
+    assert.equal(privDbg.privacyMode, true, "Meeting Mode should activate via #inbox-privacy-toggle");
+    const privCheck = await cdp.evaluate(`(() => ({
+      overflow: document.documentElement.scrollWidth <= window.innerWidth,
+      pillVisible: !document.querySelector('#privacy-pill')?.classList.contains('hidden'),
+      linksCount: document.querySelectorAll('#inbox-drawer a.artifact-link-btn').length,
+      gatePrompt: document.querySelector('.inbox-gate-prompt')?.textContent?.trim() || '',
+    }))()`);
+    assert.equal(privCheck.overflow, true, "Horizontal overflow with Meeting Mode pill active at 400x840");
+    assert.equal(privCheck.pillVisible, true, "#privacy-pill should be visible in Meeting Mode");
+    assert.equal(privCheck.linksCount, 0, "Clickable artifact links must be hidden in Meeting Mode");
+    assert.ok(privCheck.gatePrompt.includes("Meeting Mode"), "Star Gate prompt should be masked in Meeting Mode");
+    await cdp.screenshot(path.join(ARTIFACT_DIR, "prototype-meeting-mode.png"));
+
+    // Turn Meeting Mode back off and verify links return
+    await cdp.evaluate("document.querySelector('#inbox-privacy-toggle')?.click()");
+    await sleep(120);
+    assert.equal((await collectAndVerifyUiInvariants(cdp)).privacyMode, false, "Meeting Mode should toggle back off");
+    const restoredLinks = await cdp.evaluate("document.querySelectorAll('#inbox-drawer a.artifact-link-btn').length");
+    assert.ok(restoredLinks >= 3, "Artifact links should restore after turning Meeting Mode off");
+
+    // Cycle Focus Pacing: calm -> all -> quiet -> calm
+    await cdp.evaluate("document.querySelector('#inbox-pacing-toggle')?.click()");
+    await sleep(80);
+    assert.equal((await collectAndVerifyUiInvariants(cdp)).focusPacing, "all");
+    await cdp.evaluate("document.querySelector('#inbox-pacing-toggle')?.click()");
+    await sleep(80);
+    assert.equal((await collectAndVerifyUiInvariants(cdp)).focusPacing, "quiet");
+    await cdp.evaluate("document.querySelector('#inbox-pacing-toggle')?.click()");
+    await sleep(80);
+    assert.equal((await collectAndVerifyUiInvariants(cdp)).focusPacing, "calm");
+
+    // Test 1-click Jump to Thread on Star Gate card
+    const jumpThreadResult = await cdp.evaluate(`(() => {
+      const btn = document.querySelector('#inbox-gate-list .btn-action-accent');
+      if (!btn) return false;
+      btn.click();
+      return true;
+    })()`);
+    assert.equal(jumpThreadResult, true, "Expected 1-click Jump to Thread button on Star Gate card");
+    await sleep(100);
+
+    // Test Delivery Desk filters (Docs & Decks vs Code vs All)
+    await cdp.evaluate("document.querySelector('[data-inbox-filter=\"code\"]')?.click()");
+    await sleep(100);
+    const codeCardCount = await cdp.evaluate("document.querySelectorAll('#inbox-list .inbox-card').length");
+    assert.equal(codeCardCount, 1, `Expected 1 code deliverable in hybrid scenario, got ${codeCardCount}`);
+
+    await cdp.evaluate("document.querySelector('[data-inbox-filter=\"knowledge\"]')?.click()");
+    await sleep(100);
+    const kwCardCount = await cdp.evaluate("document.querySelectorAll('#inbox-list .inbox-card').length");
+    assert.ok(kwCardCount >= 2, `Expected >= 2 Docs & Decks deliverables, got ${kwCardCount}`);
+
+    await cdp.evaluate("document.querySelector('[data-inbox-filter=\"all\"]')?.click()");
+    await sleep(100);
+
+    // Mark seen clears unread count and updates Pavilion catch-up pill to gate-only
+    await cdp.evaluate("document.querySelector('#inbox-mark-seen')?.click()");
+    await sleep(100);
+    const afterSeen = await collectAndVerifyUiInvariants(cdp);
+    assert.equal(afterSeen.unreadDeliverablesCount, 0, "Mark seen should clear unread count");
+    assert.ok(afterSeen.pavilionCatchUpLabel.includes("gate"), `Expected gate-only catch-up pill after Mark seen, got "${afterSeen.pavilionCatchUpLabel}"`);
+
+    // Cycle display mode Auto -> Studio -> Code -> Auto
+    await cdp.evaluate("document.querySelector('#inbox-mode-toggle')?.click()");
+    await sleep(80);
+    assert.equal((await collectAndVerifyUiInvariants(cdp)).displayMode, "knowledge");
+    await cdp.evaluate("document.querySelector('#inbox-mode-toggle')?.click()");
+    await sleep(80);
+    assert.equal((await collectAndVerifyUiInvariants(cdp)).displayMode, "swe");
+    await cdp.evaluate("document.querySelector('#inbox-mode-toggle')?.click()");
+    await sleep(80);
+    assert.equal((await collectAndVerifyUiInvariants(cdp)).displayMode, "auto");
+
+    // Jump & Inspect on Star Gate card opens adaptive Knowledge Work drawer with Jump to Source button
+    await cdp.evaluate("document.querySelector('#inbox-gate-list .btn-action')?.click()");
+    await cdp.waitFor(
+      "!document.querySelector('#drawer').classList.contains('hidden')",
+      "drawer opens from Star Gate Jump & Inspect"
+    );
+    await sleep(180);
+    const kwDrawerCheck = await cdp.evaluate(`(() => ({
+      name: document.querySelector('#drawer-name')?.textContent?.trim(),
+      linksVisible: !document.querySelector('#drawer-links-section')?.classList.contains('hidden'),
+      jumpBtnVisible: !document.querySelector('#jump-source-btn')?.classList.contains('hidden'),
+      tokensHiddenByDefault: document.querySelector('#drawer-tokens-stat')?.classList.contains('hidden'),
+      techToggleVisible: !document.querySelector('#drawer-tech-toggle')?.classList.contains('hidden'),
+    }))()`);
+    assert.equal(kwDrawerCheck.name, "Strategist");
+    assert.equal(kwDrawerCheck.linksVisible, true, "Knowledge Work drawer should show clickable links");
+    assert.equal(kwDrawerCheck.jumpBtnVisible, true, "Agent drawer should show 1-click Jump to Source button");
+    assert.equal(kwDrawerCheck.tokensHiddenByDefault, true, "Knowledge Work drawer should hide raw token meter by default");
+    assert.equal(kwDrawerCheck.techToggleVisible, true, "Knowledge Work drawer should offer Technical Details toggle");
+
+    await cdp.evaluate("document.querySelector('#drawer-tech-toggle')?.click()");
+    await sleep(80);
+    const tokensShownAfterToggle = await cdp.evaluate("!document.querySelector('#drawer-tokens-stat')?.classList.contains('hidden')");
+    assert.equal(tokensShownAfterToggle, true, "Technical Details toggle should reveal Context/Tokens");
+
+    return {
+      scenario: "hybrid-6",
+      scaleAt400: dbg.camera.scale,
+      pavilionPill: dbg.pavilionCatchUpLabel,
+      clickableLinks: linkInfo.length,
+      meetingModeVerified: true,
+      focusPacingVerified: true,
+      codeDeliverables: codeCardCount,
+      knowledgeDeliverables: kwCardCount,
+      gateJumpTarget: kwDrawerCheck.name,
       consoleErrors: 0,
     };
   });
@@ -197,8 +546,16 @@ async function main() {
 
   try {
     let basePort = 18790;
+    const protoResult = await runSidebarPrototypeScenario(cdp, basePort++);
+    summary.push(protoResult);
+    console.log("PASS", JSON.stringify(protoResult));
+
+    const hybridResult = await runHybridDeskScenario(cdp, basePort++, protoResult.scaleAt400);
+    summary.push(hybridResult);
+    console.log("PASS", JSON.stringify(hybridResult));
+
     for (const count of counts) {
-      const result = await runScenario(cdp, count, basePort++);
+      const result = await runScenario(cdp, count, basePort++, protoResult.scaleAt400);
       summary.push(result);
       console.log("PASS", JSON.stringify(result));
     }

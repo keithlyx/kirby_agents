@@ -10,7 +10,10 @@ import path from "node:path";
 
 import {
   HARNESS_NAME_SET,
+  PARCEL_KIND_SET,
+  WORK_MODE_SET,
   classifyToolActivity,
+  extractArtifactLinks,
   extractFilePathsFromToolInput,
 } from "./lifecycle-spec.mjs";
 
@@ -45,7 +48,28 @@ function extractErrorText(payload) {
   return "";
 }
 
-function ensureAgent(store, { agentId, name, harness, project, task, sessionId }) {
+function extractHookProfileHints(payload) {
+  const rawMode = String(payload.work_mode || payload.workMode || "").trim().toLowerCase();
+  const rawParcel = String(payload.parcel_kind || payload.parcelKind || "").trim().toLowerCase();
+  const rawApp = String(payload.source_app || payload.sourceApp || "").trim().toLowerCase().slice(0, 32);
+  const hints = {};
+  if (WORK_MODE_SET.has(rawMode)) hints.workMode = rawMode;
+  if (PARCEL_KIND_SET.has(rawParcel)) hints.parcelKind = rawParcel;
+  if (rawApp) hints.sourceApp = rawApp;
+  const links = extractArtifactLinks([
+    payload.links,
+    payload.tool_input,
+    payload.toolInput,
+    payload.tool_response,
+    payload.summary,
+    payload.last_assistant_message,
+    payload.message,
+  ]);
+  if (links.length > 0) hints.links = links;
+  return hints;
+}
+
+function ensureAgent(store, { agentId, name, harness, project, task, sessionId, hints = {} }) {
   const existing = store.getAgent(agentId);
   if (!existing) {
     return store.spawnAgent({
@@ -58,6 +82,7 @@ function ensureAgent(store, { agentId, name, harness, project, task, sessionId }
       state: "working",
       activity: "thinking",
       text: `Active in ${harness}`,
+      ...hints,
     });
   }
   if (existing.state === "completed" || existing.state === "resting" || existing.state === "failed" || existing.state === "failed_idle") {
@@ -103,8 +128,9 @@ export function ingestHookEvent(store, payload = {}, { collisionMode = "warn" } 
   const toolName = String(payload.tool_name || payload.toolName || payload.tool || "").trim();
   const toolInput = payload.tool_input ?? payload.toolInput ?? payload.input ?? null;
   const effectiveCollisionMode = ["warn", "block", "off"].includes(collisionMode) ? collisionMode : "warn";
+  const hints = extractHookProfileHints(payload);
 
-  const base = { agentId, name, harness, project, sessionId };
+  const base = { agentId, name, harness, project, sessionId, hints };
 
   switch (eventName) {
     case "SessionStart": {
@@ -114,13 +140,13 @@ export function ingestHookEvent(store, payload = {}, { collisionMode = "warn" } 
         ...(snap.sessionLabel ? {} : { sessionLabel: project ? `${project} (live hooks)` : "Live Hook Session" }),
       });
       ensureAgent(store, { ...base, task: payload.task || `Session in ${project || harness}` });
-      store.updateAgentTelemetry(agentId, { harness, project, activity: "thinking", needsApproval: false, approvalPrompt: "" }, { forceBroadcast: true });
+      store.updateAgentTelemetry(agentId, { harness, project, activity: "thinking", needsApproval: false, approvalPrompt: "", ...hints }, { forceBroadcast: true });
       return { ok: true, agentId, eventName, harness, conflicts: [] };
     }
 
     case "SubagentStart": {
       ensureAgent(store, { ...base, task: payload.task || payload.prompt || name });
-      store.updateAgentTelemetry(agentId, { harness, project, activity: "thinking", needsApproval: false, approvalPrompt: "" }, { forceBroadcast: true });
+      store.updateAgentTelemetry(agentId, { harness, project, activity: "thinking", needsApproval: false, approvalPrompt: "", ...hints }, { forceBroadcast: true });
       return { ok: true, agentId, eventName, harness, conflicts: [] };
     }
 
@@ -134,6 +160,7 @@ export function ingestHookEvent(store, payload = {}, { collisionMode = "warn" } 
         activity: "thinking",
         needsApproval: false,
         approvalPrompt: "",
+        ...hints,
       }, { forceBroadcast: true });
       return { ok: true, agentId, eventName, harness, conflicts: [] };
     }
@@ -172,6 +199,7 @@ export function ingestHookEvent(store, payload = {}, { collisionMode = "warn" } 
         editing: isEdit,
         needsApproval: false,
         approvalPrompt: "",
+        ...hints,
       });
 
       const collisionWarning = conflicts.length > 0
@@ -204,6 +232,7 @@ export function ingestHookEvent(store, payload = {}, { collisionMode = "warn" } 
         lastTool: toolName || "permission",
         needsApproval: true,
         approvalPrompt: String(desc).slice(0, 220),
+        ...hints,
       }, { forceBroadcast: true });
       return { ok: true, agentId, eventName, harness, needsApproval: true, conflicts: [] };
     }
@@ -222,6 +251,7 @@ export function ingestHookEvent(store, payload = {}, { collisionMode = "warn" } 
         editing: activity === "editing" && !errText,
         needsApproval: false,
         approvalPrompt: "",
+        ...hints,
       });
       if (errText) {
         store.pushAgentText(agentId, `${toolName || "Tool"} warning: ${errText}`, { source: "hook" });
@@ -232,7 +262,7 @@ export function ingestHookEvent(store, payload = {}, { collisionMode = "warn" } 
     case "SubagentStop":
     case "Stop": {
       ensureAgent(store, { ...base, task: payload.task || name });
-      store.updateAgentTelemetry(agentId, { needsApproval: false, approvalPrompt: "" });
+      store.updateAgentTelemetry(agentId, { needsApproval: false, approvalPrompt: "", ...hints });
       const errText = extractErrorText(payload);
       const summary = String(payload.summary || payload.last_assistant_message || payload.message || "").trim();
       if (errText || String(payload.status || "").toLowerCase() === "failed") {
@@ -246,7 +276,7 @@ export function ingestHookEvent(store, payload = {}, { collisionMode = "warn" } 
     case "SessionEnd": {
       const existing = store.getAgent(agentId);
       if (existing) {
-        store.updateAgentTelemetry(agentId, { needsApproval: false, approvalPrompt: "" });
+        store.updateAgentTelemetry(agentId, { needsApproval: false, approvalPrompt: "", ...hints });
         if (existing.state === "working" || existing.state === "stalled") {
           store.completeAgent(agentId, "Session ended");
         }
@@ -256,7 +286,7 @@ export function ingestHookEvent(store, payload = {}, { collisionMode = "warn" } 
 
     default: {
       ensureAgent(store, { ...base, task: payload.task || name });
-      store.updateAgentTelemetry(agentId, { harness, project });
+      store.updateAgentTelemetry(agentId, { harness, project, ...hints });
       return { ok: true, agentId, eventName, harness, ignored: true, conflicts: [] };
     }
   }

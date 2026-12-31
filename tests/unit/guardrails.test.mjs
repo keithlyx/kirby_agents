@@ -1,7 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { checkFileGuardrails, stripJsComments } from "../../scripts/check-guardrails.mjs";
+import {
+  MAX_CSS_LINES,
+  MAX_JS_LINES,
+  checkFileGuardrails,
+  stripJsComments,
+} from "../../scripts/check-guardrails.mjs";
 
 test("stripJsComments strips line and block comments without breaking strings or line count", () => {
   const src = [
@@ -49,4 +54,22 @@ test("checkFileGuardrails flags debugger statements and TODO/FIXME/HACK markers"
   const hits = checkFileGuardrails("server/messy.mjs", messy);
   const rules = hits.map((h) => h.rule).sort();
   assert.deepEqual(rules, ["no-debugger", "no-workaround-markers"]);
+});
+
+test("checkFileGuardrails enforces max-file-lines cap on JS/MJS and CSS files", () => {
+  const okJs = `${"const x = 1;\n".repeat(MAX_JS_LINES)}`;
+  assert.deepEqual(checkFileGuardrails("public/js/ok.js", okJs), []);
+
+  const hugeJs = `${"const x = 1;\n".repeat(MAX_JS_LINES + 1)}`;
+  const jsHits = checkFileGuardrails("server/huge.mjs", hugeJs);
+  assert.equal(jsHits.length, 1);
+  assert.equal(jsHits[0].rule, "max-file-lines");
+
+  const okCss = `${".a { color: pink; }\n".repeat(MAX_CSS_LINES)}`;
+  assert.deepEqual(checkFileGuardrails("public/css/ok.css", okCss), []);
+
+  const hugeCss = `${".a { color: pink; }\n".repeat(MAX_CSS_LINES + 1)}`;
+  const cssHits = checkFileGuardrails("public/css/huge.css", hugeCss);
+  assert.equal(cssHits.length, 1);
+  assert.equal(cssHits[0].rule, "max-file-lines");
 });
