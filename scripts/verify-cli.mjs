@@ -54,6 +54,14 @@ export async function waitForHttp(url, timeoutMs = 10000) {
   throw new Error(`Timed out waiting for ${url}`);
 }
 
+function removeProfileDir(profile) {
+  try {
+    fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  } catch {
+    /* best-effort temp directory cleanup */
+  }
+}
+
 async function spawnChromeAttempt(debugPort) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "kirby-agents-cdp-"));
   let stderrTail = "";
@@ -100,7 +108,7 @@ async function spawnChromeAttempt(debugPort) {
     const detail = `exitCode=${chrome.exitCode}${stderrTail ? ` stderr=${stderrTail.trim().slice(-400)}` : ""}`;
     try { chrome.kill("SIGKILL"); } catch { /* ignore */ }
     await sleep(150);
-    fs.rmSync(profile, { recursive: true, force: true });
+    removeProfileDir(profile);
     throw new Error(`Chrome CDP debugger did not start on port ${debugPort} (${detail})`);
   }
 
@@ -213,9 +221,13 @@ export async function launchChrome(debugPort = null) {
       } catch {
         /* ignore */
       }
-      chrome.kill("SIGKILL");
-      await sleep(150);
-      fs.rmSync(profile, { recursive: true, force: true });
+      try {
+        chrome.kill("SIGKILL");
+      } catch {
+        /* ignore */
+      }
+      await sleep(200);
+      removeProfileDir(profile);
     },
   };
 }
