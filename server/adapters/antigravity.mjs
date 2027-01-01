@@ -16,7 +16,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { classifyToolActivity } from "../lifecycle-spec.mjs";
+import { classifyToolActivity, extractFilePathsFromToolInput } from "../lifecycle-spec.mjs";
+import { drainJsonlTail } from "./jsonl-tail.mjs";
+import { startPolling } from "./io.mjs";
 
 const MAX_SCAN_DEPTH = 6;
 const DEFAULT_CONTEXT_LIMIT = 200000;
@@ -48,28 +50,6 @@ export function unwrapUserRequest(content) {
     .replace(/<USER_SETTINGS_CHANGE>[\s\S]*?<\/USER_SETTINGS_CHANGE>/gi, "")
     .replace(/\r/g, "")
     .trim();
-}
-
-export function extractAntigravityFiles(toolName, args) {
-  if (!args || typeof args !== "object") return [];
-  const candidates = [
-    args.TargetFile,
-    args.AbsolutePath,
-    args.path,
-    args.filePath,
-    args.File,
-    args.SearchPath,
-  ];
-  const files = [];
-  for (const c of candidates) {
-    if (typeof c === "string" && c.trim()) {
-      files.push(c.trim());
-    }
-  }
-  if (toolName === "run_command" && typeof args.CommandLine === "string") {
-    return [];
-  }
-  return files;
 }
 
 export function shortConvId(convId) {
@@ -221,7 +201,9 @@ export function createAntigravityAdapter({
         if (name) {
           nextActivity = classifyToolActivity(name);
           lastTool = name;
-          touched.push(...extractAntigravityFiles(name, args));
+          if (name !== "run_command" || typeof args.CommandLine !== "string") {
+            touched.push(...extractFilePathsFromToolInput(name, args));
+          }
         }
 
         if (name === "invoke_subagent" && Array.isArray(args.Subagents)) {
@@ -307,48 +289,16 @@ export function createAntigravityAdapter({
   }
 
   function readNewLines(file) {
-    let stat;
+    let cursor = fileOffsets.get(file);
+    if (!cursor) {
+      cursor = {};
+      fileOffsets.set(file, cursor);
+    }
     try {
-      stat = fs.statSync(file);
+      return drainJsonlTail(file, cursor);
     } catch {
       return [];
     }
-    let off = fileOffsets.get(file);
-    if (off == null || stat.size < off) off = 0;
-    if (stat.size === off) return [];
-
-    let fd;
-    let buf;
-    try {
-      fd = fs.openSync(file, "r");
-      const len = stat.size - off;
-      buf = Buffer.alloc(len);
-      fs.readSync(fd, buf, 0, len, off);
-    } catch {
-      return [];
-    } finally {
-      if (fd !== undefined) {
-        try {
-          fs.closeSync(fd);
-        } catch {
-          /* ignore */
-        }
-      }
-    }
-
-    const raw = buf.toString("utf8");
-    const endsWithNewline = raw.endsWith("\n");
-    const parts = raw.split("\n");
-    let nextOffset = stat.size;
-    if (!endsWithNewline && parts.length > 0) {
-      const trailing = parts[parts.length - 1];
-      if (trailing.trim() && !safeParseJson(trailing)) {
-        nextOffset -= Buffer.byteLength(trailing, "utf8");
-        parts.pop();
-      }
-    }
-    fileOffsets.set(file, nextOffset);
-    return parts.filter((l) => l.trim());
   }
 
   function rebuildIndex() {
@@ -473,9 +423,7 @@ export function createAntigravityAdapter({
 
   function start() {
     if (timer) return;
-    poll();
-    timer = setInterval(poll, pollMs);
-    if (typeof timer.unref === "function") timer.unref();
+    timer = startPolling(poll, pollMs);
   }
 
   function stop() {

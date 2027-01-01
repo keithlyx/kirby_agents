@@ -442,7 +442,8 @@ export class Office {
     if (!d) return;
     ctx.save();
     const hasCollision = this.collidingAgentIds.has(w.id);
-    const label = w.name.length > 11 ? w.name.slice(0, 10) + "…" : w.name;
+    const name = w.displayName;
+    const label = name.length > 11 ? name.slice(0, 10) + "…" : name;
     ctx.font = "700 10.5px 'Inter','PingFang SC',sans-serif";
     const tw = Math.min(118, Math.max(54, ctx.measureText(label).width + (hasCollision ? 30 : 20)));
     const x = Math.round(d.x + 18 - tw / 2);

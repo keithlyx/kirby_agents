@@ -12,7 +12,7 @@ import {
   DEMO_ROLES,
   initialStatePlan,
   roleForIndex,
-} from "./demo-scenarios.mjs";
+} from "../demo/scenarios.mjs";
 
 export { DEMO_ROLES };
 

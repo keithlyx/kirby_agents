@@ -19,6 +19,19 @@ import { startServer } from "../../server/server.mjs";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURES_DIR = path.resolve(__dirname, "..", "fixtures", "codex-sessions");
 
+function isolatedSessions(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "kirby-agents-sessions-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.cpSync(FIXTURES_DIR, dir, { recursive: true });
+  const day = path.join(dir, "2026", "12", "28");
+  for (const file of fs.readdirSync(day)) {
+    const mtime = new Date(file.includes("44444444") || file.includes("55555555")
+      ? "2026-12-28T11:05:00Z" : "2026-12-28T10:05:00Z");
+    fs.utimesSync(path.join(day, file), mtime, mtime);
+  }
+  return dir;
+}
+
 test("readSessionMeta parses 256KB header lines and enforces rec.type === session_meta", () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "kirby-agents-meta-test-"));
   try {
@@ -64,81 +77,67 @@ test("readableTask filters encrypted gAAAA... tokens and shortAgentId uses tail-
   assert.equal(shortAgentId("22222222-2222-4222-8222-aaaa11112222"), "ag-11112222");
 });
 
-test("codex-jsonl parses subagent id vs parent session_id, bornAt filter, encrypted hints, and multi-session switching", () => {
-  // Copy fixtures into temp dir with explicit deterministic mtimes so Root 2 is newest
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "kirby-agents-codex-test-"));
-  try {
-    const destDay = path.join(tmpDir, "2026", "12", "28");
-    fs.mkdirSync(destDay, { recursive: true });
-    const srcDay = path.join(FIXTURES_DIR, "2026", "12", "28");
-    for (const file of fs.readdirSync(srcDay)) {
-      const target = path.join(destDay, file);
-      fs.copyFileSync(path.join(srcDay, file), target);
-      const isRoot2 = file.includes("44444444") || file.includes("55555555");
-      const mtime = new Date(isRoot2 ? "2026-12-28T11:05:00Z" : "2026-12-28T10:05:00Z");
-      fs.utimesSync(target, mtime, mtime);
-    }
+test("codex-jsonl parses subagent id vs parent session_id, bornAt filter, encrypted hints, and multi-session switching", (t) => {
+  // Root 2 has the newest timestamp in the isolated fixture tree.
+  const tmpDir = isolatedSessions(t);
+  const store = createSessionStore({ outputThrottleMs: 0 });
+  const adapter = createCodexJsonlAdapter({ store, sessionsDir: tmpDir });
 
-    const store = createSessionStore({ outputThrottleMs: 0 });
-    const adapter = createCodexJsonlAdapter({ store, sessionsDir: tmpDir });
+  // Initial poll auto-selects newest root session (Root 2: kirby-beta)
+  adapter.poll();
+  assert.equal(adapter.getCurrentSessionId(), "44444444-4444-4444-8444-444444444444");
 
-    // Initial poll auto-selects newest root session (Root 2: kirby-beta)
-    adapter.poll();
-    assert.equal(adapter.getCurrentSessionId(), "44444444-4444-4444-8444-444444444444");
+  const roots = adapter.listRootSessions();
+  assert.equal(roots.length, 2);
+  assert.equal(roots[0].id, "44444444-4444-4444-8444-444444444444");
+  assert.equal(roots[0].active, true);
+  assert.equal(roots[1].id, "11111111-1111-4111-8111-111111111111");
+  assert.equal(roots[1].active, false);
 
-    const roots = adapter.listRootSessions();
-    assert.equal(roots.length, 2);
-    assert.equal(roots[0].id, "44444444-4444-4444-8444-444444444444");
-    assert.equal(roots[0].active, true);
-    assert.equal(roots[1].id, "11111111-1111-4111-8111-111111111111");
-    assert.equal(roots[1].active, false);
+  // Beta subagent was discovered and tailed
+  const betaAgent = store.getAgent("ag-55556666");
+  assert.ok(betaAgent);
+  assert.equal(betaAgent.name, "builder");
+  assert.equal(betaAgent.task, "Assemble release bundle for beta");
+  assert.deepEqual(betaAgent.history, ["Packaging beta build artifacts..."]);
 
-    // Beta subagent was discovered and tailed
-    const betaAgent = store.getAgent("ag-55556666");
-    assert.ok(betaAgent);
-    assert.equal(betaAgent.name, "builder");
-    assert.equal(betaAgent.task, "Assemble release bundle for beta");
-    assert.deepEqual(betaAgent.history, ["Packaging beta build artifacts..."]);
+  // Switch to Root 1 (kirby-alpha)
+  const switchRes = adapter.selectRootSession("11111111-1111-4111-8111-111111111111");
+  assert.equal(switchRes.ok, true);
+  assert.equal(adapter.getCurrentSessionId(), "11111111-1111-4111-8111-111111111111");
 
-    // Switch to Root 1 (kirby-alpha)
-    const switchRes = adapter.selectRootSession("11111111-1111-4111-8111-111111111111");
-    assert.equal(switchRes.ok, true);
-    assert.equal(adapter.getCurrentSessionId(), "11111111-1111-4111-8111-111111111111");
+  // Subsequent poll stays pinned on Root 1 instead of reverting to newest
+  adapter.poll();
+  assert.equal(adapter.getCurrentSessionId(), "11111111-1111-4111-8111-111111111111");
 
-    // Subsequent poll stays pinned on Root 1 instead of reverting to newest
-    adapter.poll();
-    assert.equal(adapter.getCurrentSessionId(), "11111111-1111-4111-8111-111111111111");
+  // Verify subagent 1 (scout):
+  // - Short ID tail-8 from own id (not parent session_id)
+  // - Plaintext spawn hint applied
+  // - Pre-birth forked parent context filtered out
+  // - Message within -2000ms tolerance kept
+  // - Cross-channel twin + task_complete echo deduped
+  const scout = store.getAgent("ag-11112222");
+  assert.ok(scout);
+  assert.equal(scout.name, "scout");
+  assert.equal(scout.task, "Inspect the cast allocator and verify 30 slots");
+  assert.equal(scout.state, "completed");
+  assert.deepEqual(scout.history, [
+    "Within -2000ms birth tolerance: starting audit",
+    "Verified all 30 primary cast permutations.",
+  ]);
 
-    // Verify subagent 1 (scout):
-    // - Short ID tail-8 from own id (not parent session_id)
-    // - Plaintext spawn hint applied
-    // - Pre-birth forked parent context filtered out
-    // - Message within -2000ms tolerance kept
-    // - Cross-channel twin + task_complete echo deduped
-    const scout = store.getAgent("ag-11112222");
-    assert.ok(scout);
-    assert.equal(scout.name, "scout");
-    assert.equal(scout.task, "Inspect the cast allocator and verify 30 slots");
-    assert.equal(scout.state, "completed");
-    assert.deepEqual(scout.history, [
-      "Within -2000ms birth tolerance: starting audit",
-      "Verified all 30 primary cast permutations.",
-    ]);
+  // Verify subagent 2 (security-bot):
+  // - Encrypted gAAAA... spawn message fell back to task_name
+  // - turn_aborted marked failed and late task_complete did NOT revive it
+  const secBot = store.getAgent("ag-33334444");
+  assert.ok(secBot);
+  assert.equal(secBot.name, "security-bot");
+  assert.equal(secBot.task, "Audit sprite pack security");
+  assert.equal(secBot.state, "failed");
 
-    // Verify subagent 2 (security-bot):
-    // - Encrypted gAAAA... spawn message fell back to task_name
-    // - turn_aborted marked failed and late task_complete did NOT revive it
-    const secBot = store.getAgent("ag-33334444");
-    assert.ok(secBot);
-    assert.equal(secBot.name, "security-bot");
-    assert.equal(secBot.task, "Audit sprite pack security");
-    assert.equal(secBot.state, "failed");
+  // Selecting unknown session fails cleanly
+  assert.equal(adapter.selectRootSession("nonexistent-id").ok, false);
 
-    // Selecting unknown session fails cleanly
-    assert.equal(adapter.selectRootSession("nonexistent-id").ok, false);
-  } finally {
-    fs.rmSync(tmpDir, { recursive: true, force: true });
-  }
 });
 
 test("replay adapter replays root + subagents cleanly with pause/resume/speed controls", async () => {
@@ -203,11 +202,13 @@ test("demo-swarm adapter seeds mixed states and scales cleanly from 1 to 35 agen
   }
 });
 
-test("HTTP server exposes REST endpoints, security headers, and session switching", async () => {
+test("HTTP server exposes REST endpoints, security headers, and session switching", async (t) => {
+  const sessionsDir = isolatedSessions(t);
   const instance = await startServer({
     port: 0,
     host: "127.0.0.1",
-    sessionsDir: FIXTURES_DIR,
+    harness: "codex",
+    sessionsDir,
     noSidebar: true,
     quiet: true,
   });
@@ -232,7 +233,10 @@ test("HTTP server exposes REST endpoints, security headers, and session switchin
     assert.equal(sessionsRes.status, 200);
     const sessionsJson = await sessionsRes.json();
     assert.equal(sessionsJson.sessions[0].id, "__all__");
-    assert.equal(sessionsJson.sessions.filter((s) => s.id !== "__all__").length, 2);
+    assert.deepEqual(sessionsJson.sessions.slice(1).map((s) => s.id).sort(), [
+      "11111111-1111-4111-8111-111111111111",
+      "44444444-4444-4444-8444-444444444444",
+    ]);
 
     const selectRes = await fetch(`${instance.url}/api/sessions/select`, {
       method: "POST",
@@ -249,7 +253,8 @@ test("HTTP server exposes REST endpoints, security headers, and session switchin
   }
 });
 
-test("HTTP server streams SSE snapshot, serves validated pack PNGs, and handles /api/replay", async () => {
+test("HTTP server streams SSE snapshot, serves validated pack PNGs, and handles /api/replay", async (t) => {
+  const sessionsDir = isolatedSessions(t);
   const tmpPack = fs.mkdtempSync(path.join(os.tmpdir(), "kirby-agents-srv-pack-"));
   const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
   const spriteDir = path.join(tmpPack, "cast", "bandana-waddle-dee");
@@ -266,7 +271,7 @@ test("HTTP server streams SSE snapshot, serves validated pack PNGs, and handles 
   }));
 
   const rootFile = path.join(
-    FIXTURES_DIR, "2026", "12", "28",
+    sessionsDir, "2026", "12", "28",
     "rollout-2026-12-28T10-00-00-11111111-1111-4111-8111-111111111111.jsonl"
   );
 
@@ -275,7 +280,7 @@ test("HTTP server streams SSE snapshot, serves validated pack PNGs, and handles 
     host: "127.0.0.1",
     replay: rootFile,
     speed: 2,
-    sessionsDir: FIXTURES_DIR,
+    sessionsDir,
     packDir: tmpPack,
     noSidebar: true,
     quiet: true,

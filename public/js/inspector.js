@@ -136,10 +136,10 @@ export function renderAgentDrawer(ctrl, worker) {
         };
         ctrl.drawerPortraitEl.src = portraitUrl;
       }
-      ctrl.drawerPortraitEl.alt = `${worker.character?.displayName || worker.name} portrait`;
+      ctrl.drawerPortraitEl.alt = `${ctrl.privacyMode ? worker.displayName : (worker.character?.displayName || worker.name)} portrait`;
     }
 
-    if (ctrl.drawerNameEl) ctrl.drawerNameEl.textContent = worker.name;
+    if (ctrl.drawerNameEl) ctrl.drawerNameEl.textContent = worker.displayName;
     if (ctrl.drawerCharacterEl) ctrl.drawerCharacterEl.textContent = charLabel;
     if (ctrl.drawerParcelEl) {
       ctrl.drawerParcelEl.textContent = `${pMeta.icon} ${pMeta.label}`;

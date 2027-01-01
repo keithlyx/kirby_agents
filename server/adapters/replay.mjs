@@ -7,6 +7,7 @@
  */
 
 import fs from "node:fs";
+import { randomUUID } from "node:crypto";
 import path from "node:path";
 import {
   FORK_TOLERANCE_MS,
@@ -29,6 +30,7 @@ export function createReplayAdapter({
   sessionsDir = null,
 } = {}) {
   const rootFile = path.resolve(String(file));
+  const fallbackId = `replay-${randomUUID()}`;
   let speed = Math.max(0.25, Number(initialSpeed) || 20);
   let paused = false;
   let stopped = false;
@@ -175,7 +177,7 @@ export function createReplayAdapter({
     stopped = false;
 
     store.resetSession({
-      sessionId: replayRootId || `replay-${path.basename(rootFile)}`,
+      sessionId: replayRootId || fallbackId,
       sessionLabel: label,
       sessionActive: true,
       demo: true,

@@ -212,9 +212,11 @@ test("opencode adapter reads JSON flat-file storage (V1 + V2 tools, subagent par
   }
 });
 
-test("codex-jsonl extracts tool activity, filesTouched, and token_count telemetry", () => {
+test("codex-jsonl extracts tool activity, filesTouched, and token_count telemetry", (t) => {
+  const sessionsDir = mkTempDir("kirby-cdx-");
+  t.after(() => fs.rmSync(sessionsDir, { recursive: true, force: true }));
   const store = createSessionStore();
-  const adapter = createCodexJsonlAdapter({ store, sessionsDir: mkTempDir("kirby-cdx-") });
+  const adapter = createCodexJsonlAdapter({ store, sessionsDir });
   const agent = store.spawnAgent({ id: "ag-test", name: "Builder", threadId: "t-1", harness: "codex" });
 
   adapter.processAgentLine(agent, JSON.stringify({
@@ -278,6 +280,8 @@ test("multi-harness coordinator discovers and switches across Codex, Antigravity
       sessionsDir: cdxDir,
       antigravityDir: agvDir,
       opencodeDir: ocDir,
+      claudeDir: cdxDir,
+      geminiDir: cdxDir,
     });
 
     const sessions = mh.listRootSessions();

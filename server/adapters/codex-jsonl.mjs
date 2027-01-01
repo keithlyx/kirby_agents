@@ -16,10 +16,13 @@
  */
 
 import fs from "node:fs";
+import { randomUUID } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
 
-import { classifyToolActivity } from "../lifecycle-spec.mjs";
+import { classifyToolActivity, extractFilePathsFromToolInput } from "../lifecycle-spec.mjs";
+import { drainJsonlTail } from "./jsonl-tail.mjs";
+import { startPolling } from "./io.mjs";
 
 export const SESSION_META_READ_BYTES = 262144; // 256KB
 export const FORK_TOLERANCE_MS = 2000;
@@ -69,7 +72,7 @@ export function lineTs(line) {
 
 export function fileIdFromName(filePath) {
   const m = /rollout-.*-([0-9a-f-]{36})\.jsonl$/i.exec(path.basename(filePath));
-  return m ? m[1] : filePath;
+  return m ? m[1] : "";
 }
 
 export function formatSessionLabel(meta) {
@@ -188,7 +191,7 @@ export function createCodexJsonlAdapter({
   indexTtlMs = 5000,
   maxDateDirs = 14,
 } = {}) {
-  const fileOffsets = new Map();     // filePath -> bytes read
+  const fileOffsets = new Map();     // filePath -> JSONL cursor
   const sessionIndex = new Map();    // ownId -> { id, file, isSub, parent, agentPath, nick, bornAt, label, mtime }
   const fileToId = new Map();        // filePath -> ownId (for mtime cache hits)
   const pendingSpawns = new Map();   // callId -> { task }
@@ -209,7 +212,7 @@ export function createCodexJsonlAdapter({
     }
   }
 
-  function onActivity(ev) {
+  function onActivity(ev, eventAt) {
     if (!ev || typeof ev !== "object") return;
     const threadId = ev.agent_thread_id;
     const name = (ev.agent_path || "").split("/").filter(Boolean).pop() || `agent-${++anonCounter}`;
@@ -236,16 +239,16 @@ export function createCodexJsonlAdapter({
     if (kind === "started") {
       // A duplicate/late started event must not revive an already failed worker.
       if (!FAILURE_AGENT_STATES.has(a.state)) {
-        store.setAgentState(a.id, "working");
+        store.setAgentState(a.id, "working", undefined, eventAt);
       }
     } else if (kind === "interacted") {
-      store.recallAgent(a.id);
+      store.recallAgent(a.id, eventAt);
     } else if (kind && /complete|finish|done|closed/i.test(kind)) {
       if (!INACTIVE_AGENT_STATES.has(a.state)) {
-        store.completeAgent(a.id);
+        store.completeAgent(a.id, undefined, eventAt);
       }
     } else if (kind && /error|fail|abort|interrupt|pause|cancel|stop|terminat|crash|exception/i.test(kind)) {
-      store.failAgent(a.id, kind);
+      store.failAgent(a.id, kind, eventAt);
     }
   }
 
@@ -278,7 +281,7 @@ export function createCodexJsonlAdapter({
     }
 
     if (p.type === "sub_agent_activity") {
-      onActivity(p);
+      onActivity(p, Date.parse(rec.timestamp));
       return;
     }
 
@@ -304,7 +307,8 @@ export function createCodexJsonlAdapter({
     const rec = safeParseJson(line);
     if (!rec || !rec.payload || !agent) return;
     const p = rec.payload;
-    const recordAt = rec.timestamp ? new Date(rec.timestamp).getTime() : Date.now();
+    const eventAt = rec.timestamp ? Date.parse(rec.timestamp) : NaN;
+    const recordAt = Number.isFinite(eventAt) ? eventAt : Date.now();
 
     if (rec.type === "response_item" && p.type === "function_call"
         && p.namespace === "collaboration" && p.name === "spawn_agent") {
@@ -327,15 +331,7 @@ export function createCodexJsonlAdapter({
       } catch {
         args = {};
       }
-      const files = [];
-      for (const key of ["path", "file_path", "filePath", "target_file", "file"]) {
-        if (typeof args?.[key] === "string" && args[key].trim()) files.push(args[key].trim());
-      }
-      if (Array.isArray(args?.paths)) {
-        for (const item of args.paths) {
-          if (typeof item === "string" && item.trim()) files.push(item.trim());
-        }
-      }
+      const files = extractFilePathsFromToolInput(toolName, typeof args === "object" ? args : { patch: args });
       store.updateAgentTelemetry(agent.id, {
         harness: "codex",
         activity: classifyToolActivity(toolName),
@@ -365,22 +361,22 @@ export function createCodexJsonlAdapter({
     }
 
     if (p.type === "sub_agent_activity") {
-      onActivity(p);
+      onActivity(p, eventAt);
       return;
     }
 
     if (p.type === "turn_aborted") {
-      store.failAgent(agent.id, p.reason || "interrupted");
+      store.failAgent(agent.id, p.reason || "interrupted", eventAt);
       return;
     }
 
     if (p.type === "error") {
-      store.failAgent(agent.id, p.message || "error");
+      store.failAgent(agent.id, p.message || "error", eventAt);
       return;
     }
 
     if (p.type === "task_complete") {
-      store.completeAgent(agent.id, p.last_agent_message, recordAt);
+      store.completeAgent(agent.id, p.last_agent_message, eventAt);
       return;
     }
 
@@ -408,7 +404,13 @@ export function createCodexJsonlAdapter({
 
   function discoverSubagent(id, info) {
     const existing = store.findAgentByThreadId(id);
-    if (existing) return existing;
+    const source = { sessionPath: info.file, resumeCommand: `codex resume ${id}` };
+    if (existing) {
+      if (existing.sessionPath !== info.file) {
+        store.updateAgentTelemetry(existing.id, source, { touchActivity: false, forceBroadcast: true });
+      }
+      return existing;
+    }
     const name = (info.agentPath || "").split("/").filter(Boolean).pop()
       || info.nick
       || `agent-${++anonCounter}`;
@@ -419,8 +421,7 @@ export function createCodexJsonlAdapter({
       state: "working",
       activity: "thinking",
       harness: "codex",
-      sessionPath: info.file,
-      resumeCommand: `codex resume ${id}`,
+      ...source,
       text: "Starting work...",
       task: name,
     });
@@ -437,52 +438,16 @@ export function createCodexJsonlAdapter({
   }
 
   function readNewLines(file) {
-    let stat;
+    let cursor = fileOffsets.get(file);
+    if (!cursor) {
+      cursor = {};
+      fileOffsets.set(file, cursor);
+    }
     try {
-      stat = fs.statSync(file);
+      return drainJsonlTail(file, cursor);
     } catch {
       return [];
     }
-    let off = fileOffsets.get(file);
-    if (off == null || stat.size < off) off = 0;
-    if (stat.size === off) return [];
-
-    let fd;
-    let buf;
-    try {
-      fd = fs.openSync(file, "r");
-      const len = stat.size - off;
-      buf = Buffer.alloc(len);
-      fs.readSync(fd, buf, 0, len, off);
-    } catch {
-      return [];
-    } finally {
-      if (fd !== undefined) {
-        try {
-          fs.closeSync(fd);
-        } catch {
-          /* ignore */
-        }
-      }
-    }
-
-    const raw = buf.toString("utf8");
-    const endsWithNewline = raw.endsWith("\n");
-    const parts = raw.split("\n");
-    let nextOffset = stat.size;
-
-    // If the file is mid-write (partial JSON line without trailing newline),
-    // rewind the offset so the next poll completes it cleanly.
-    if (!endsWithNewline && parts.length > 0) {
-      const trailing = parts[parts.length - 1];
-      if (trailing.trim() && !safeParseJson(trailing)) {
-        nextOffset -= Buffer.byteLength(trailing, "utf8");
-        parts.pop();
-      }
-    }
-
-    fileOffsets.set(file, nextOffset);
-    return parts.filter(l => l.trim());
   }
 
   function rebuildIndex() {
@@ -514,7 +479,7 @@ export function createCodexJsonlAdapter({
 
         // In subagent thread files, `session_id` is the PARENT session ID and
         // `id` is the subagent thread's own ID. Root files have id === session_id.
-        const ownId = meta.id || meta.session_id || fileIdFromName(file);
+        const ownId = meta.id || meta.session_id || cachedId || randomUUID();
         const bornAt = meta.timestamp ? new Date(meta.timestamp).getTime() : 0;
 
         sessionIndex.set(ownId, {
@@ -662,9 +627,7 @@ export function createCodexJsonlAdapter({
 
   function start() {
     if (timer) return;
-    poll();
-    timer = setInterval(poll, pollMs);
-    if (typeof timer.unref === "function") timer.unref();
+    timer = startPolling(poll, pollMs);
   }
 
   function stop() {

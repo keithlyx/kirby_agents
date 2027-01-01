@@ -153,6 +153,7 @@ export async function runHookRelay(argv = process.argv.slice(2)) {
   const body = {
     ...payload,
     harness: payload.harness || harness,
+    ...(guard === "block" || guard === "warn" ? { kirby_guard_mode: guard } : {}),
   };
 
   let resp = await postJson(port, "/api/events", body, 250);
@@ -175,7 +176,7 @@ export async function runHookRelay(argv = process.argv.slice(2)) {
     && Array.isArray(resp.json.conflicts)
     && resp.json.conflicts.length > 0
   ) {
-    const effectiveMode = guard || resp.json.collisionMode || "warn";
+    const effectiveMode = resp.json.collisionMode === "block" ? "block" : guard || resp.json.collisionMode || "warn";
     const reason = resp.json.collisionWarning || "File collision detected with another active Kirby Agents worker.";
     if (effectiveMode === "block") {
       process.stdout.write(JSON.stringify({

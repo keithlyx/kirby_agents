@@ -30,7 +30,7 @@ export function createStageHud({ canvas, stageWrapEl, office, camera, roster, ge
     if (!hoverTipEl || !worker || !stageWrapEl) return;
     const displayMode = getDisplayMode();
     const effMode = resolveEffectiveWorkMode(worker.workMode, displayMode);
-    if (hoverTipNameEl) hoverTipNameEl.textContent = worker.name;
+    if (hoverTipNameEl) hoverTipNameEl.textContent = worker.displayName;
     if (hoverTipStatusEl) {
       if (worker.isWaitingForInput()) {
         hoverTipStatusEl.textContent = effMode === "knowledge" ? "✋ Decision" : "✋ Input";

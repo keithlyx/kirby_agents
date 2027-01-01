@@ -8,6 +8,7 @@
  */
 
 import { createCastAllocator } from "./cast-allocator.mjs";
+import { createEditLockRegistry } from "./edit-locks.mjs";
 import {
   ACTIVITY_STATE_SET,
   FAILURE_STATES,
@@ -22,12 +23,13 @@ import {
 import {
   appendUniqueNormalizedPaths,
   applyTelemetryPatch,
-  checkAgentFileLock,
   clampNonNeg,
   computeRawFileCollisions,
   createStoreSerializers,
   emptyTokens,
   mergeArtifactLinks,
+  rememberFileHistory,
+  serializeReplayMeta,
 } from "./store-helpers.mjs";
 
 /**
@@ -116,7 +118,7 @@ export function createSessionStore({
     if (demo || typeof onAlert !== "function") return;
     try {
       const safeDetail = redact ? "" : String(detail || "");
-      onAlert({ type, agent, detail: safeDetail });
+      onAlert({ type, agent: redact ? serializeAgent(agent) : agent, detail: safeDetail });
     } catch {
       /* alert callback errors must never break state mutations */
     }
@@ -126,12 +128,12 @@ export function createSessionStore({
     return computeRawFileCollisions(agents).map((c) => ({
       ...c,
       file: maybePath(c.file),
+      agentNames: c.agentNames.map((name) => maybeText(name)),
     }));
   }
 
-  function checkFileLock(opts = {}) {
-    return checkAgentFileLock(agents, opts, maybePath);
-  }
+  const editLocks = createEditLockRegistry({ agents, maybePath, maybeText, updateAgentTelemetry });
+  const { checkFileLock, beginEditLock, releaseEditLock } = editLocks;
 
   function getDeliverables() {
     return deliverables.map(serializeDeliverable);
@@ -185,10 +187,10 @@ export function createSessionStore({
       coordinator: castAllocator.getCoordinator(),
       sessionId,
       sessionActive,
-      sessionLabel,
+      sessionLabel: maybeText(sessionLabel),
       demo,
       redact: Boolean(redact),
-      replay: replay ? { ...replay } : null,
+      replay: serializeReplayMeta(replay, { redact }),
     };
   }
 
@@ -237,10 +239,10 @@ export function createSessionStore({
     return agents.get(id) || null;
   }
 
-  function findAgentByThreadId(threadId) {
+  function findAgentByThreadId(threadId, harness) {
     if (!threadId) return null;
     for (const a of agents.values()) {
-      if (a.threadId === threadId) return a;
+      if (a.threadId === threadId && (!harness || a.harness === harness)) return a;
     }
     return null;
   }
@@ -258,6 +260,7 @@ export function createSessionStore({
     sourceApp = "",
     links = [],
     project = "",
+    workspaceRoot = "",
     needsApproval = false,
     approvalPrompt = "",
     text = "Starting work...",
@@ -322,6 +325,7 @@ export function createSessionStore({
       sourceApp: safeSourceApp,
       links: normLinks,
       project: String(project || "").trim().slice(0, 80),
+      workspaceRoot: String(workspaceRoot || ""),
       needsApproval: Boolean(needsApproval),
       approvalPrompt: String(approvalPrompt || "").trim().slice(0, 220),
       text: cleanText.length > maxText ? cleanText.slice(-maxText) : cleanText,
@@ -341,6 +345,10 @@ export function createSessionStore({
       editingFiles: normEditing,
       character,
     };
+    rememberFileHistory(agent, [
+      ...(Array.isArray(filesTouched) ? filesTouched : []),
+      ...(Array.isArray(editingFiles) ? editingFiles : []),
+    ], agent.workspaceRoot);
 
     agents.set(id, agent);
     const { history: _h, completedAt: _c, lastError: _e, ...spawnPayload } = serializeAgent(agent);
@@ -348,13 +356,13 @@ export function createSessionStore({
     return agent;
   }
 
-  function updateAgentTelemetry(id, patch = {}, { forceBroadcast = false, now = Date.now() } = {}) {
+  function updateAgentTelemetry(id, patch = {}, { forceBroadcast = false, now = Date.now(), touchActivity = true } = {}) {
     const a = agents.get(id);
     if (!a || !patch || typeof patch !== "object") return false;
     const { changed, approvalRose, filesChanged, linksChanged } = applyTelemetryPatch(a, patch);
 
     if (!changed) return false;
-    a.lastActivityAt = now;
+    if (touchActivity) a.lastActivityAt = now;
 
     if (approvalRose) {
       emitAlert("needs_approval", a, a.approvalPrompt || "Approval requested");
@@ -370,7 +378,7 @@ export function createSessionStore({
           emitAlert("collision", a, `${maybePath(c.file)} (${c.agentNames.join(", ")})`);
         }
       }
-      publicCollisions = rawCollisions.map((c) => ({ ...c, file: maybePath(c.file) }));
+      publicCollisions = rawCollisions.map((c) => ({ ...c, file: maybePath(c.file), agentNames: c.agentNames.map((name) => maybeText(name)) }));
     }
 
     const lastPush = lastTelemetryPush.get(a.id) ?? -Infinity;
@@ -382,9 +390,9 @@ export function createSessionStore({
         harness: a.harness,
         workMode: a.workMode,
         parcelKind: a.parcelKind,
-        sourceApp: a.sourceApp,
+        sourceApp: maybeText(a.sourceApp),
         links: maybeLinks(a.links),
-        project: a.project,
+        project: maybeText(a.project),
         needsApproval: a.needsApproval,
         approvalPrompt: maybeText(a.approvalPrompt),
         lastTool: maybeTool(a.lastTool),
@@ -440,7 +448,7 @@ export function createSessionStore({
     }
     a.lastHistoryAt = recordAt;
     a.lastHistorySource = source;
-    a.lastActivityAt = now;
+    if (!meta.historyOnly) a.lastActivityAt = now;
 
     const textLinks = extractArtifactLinks(cleaned);
     if (textLinks.length > 0) {
@@ -461,10 +469,15 @@ export function createSessionStore({
           id: a.id,
           workMode: a.workMode,
           parcelKind: a.parcelKind,
-          sourceApp: a.sourceApp,
+          sourceApp: maybeText(a.sourceApp),
           links: maybeLinks(a.links),
         });
       }
+    }
+
+    if (meta.historyOnly) {
+      broadcast("progress", { id: a.id, text: maybeText(cleaned), historyOnly: true });
+      return true;
     }
 
     if (a.state === "stalled" && !meta.suppressRecovery) {
@@ -492,6 +505,7 @@ export function createSessionStore({
     if (!a) return false;
     // A late task_complete must never revive or override a failed agent.
     if (FAILURE_STATES.has(a.state)) return false;
+    editLocks.discardAgent(id);
 
     if (summary) {
       pushAgentText(id, summary, { at, source: "task_complete", suppressRecovery: true });
@@ -521,6 +535,7 @@ export function createSessionStore({
   function failAgent(id, reason = "") {
     const a = agents.get(id);
     if (!a || FAILURE_STATES.has(a.state)) return false;
+    editLocks.discardAgent(id);
 
     const cleanReason = String(reason || "").trim();
     if (cleanReason) {
@@ -554,6 +569,7 @@ export function createSessionStore({
   function recallAgent(id) {
     const a = agents.get(id);
     if (!a) return false;
+    editLocks.discardAgent(id);
     a.state = "working";
     a.activity = "thinking";
     a.needsApproval = false;
@@ -569,6 +585,10 @@ export function createSessionStore({
     if (!a) return false;
     if (!isValidServerTransition(a.state, state)) {
       return false;
+    }
+    if (["completed", "resting", "failed", "failed_idle"].includes(state)) {
+      editLocks.discardAgent(id);
+      a.editingFiles = [];
     }
     a.state = state;
     if (extra.activity && ACTIVITY_STATE_SET.has(extra.activity)) {
@@ -639,15 +659,16 @@ export function createSessionStore({
       sessionId,
       active: sessionActive,
       sessionActive,
-      sessionLabel,
+      sessionLabel: maybeText(sessionLabel),
       demo,
       redact: Boolean(redact),
-      replay: replay ? { ...replay } : null,
+      replay: serializeReplayMeta(replay, { redact }),
     });
   }
 
   function resetSession(meta = {}) {
     agents.clear();
+    editLocks.clear();
     deliverables.length = 0;
     lastOutputPush.clear();
     lastTelemetryPush.clear();
@@ -662,13 +683,31 @@ export function createSessionStore({
 
     broadcast("reset", {
       sessionId,
-      sessionLabel,
+      sessionLabel: maybeText(sessionLabel),
       sessionActive,
       demo,
       redact: Boolean(redact),
-      replay: replay ? { ...replay } : null,
+      replay: serializeReplayMeta(replay, { redact }),
       coordinator: castAllocator.getCoordinator(),
     });
+  }
+
+  function removeAgents(ids) {
+    const removed = new Set();
+    for (const id of ids) {
+      if (!agents.delete(id)) continue;
+      removed.add(id);
+      editLocks.discardAgent(id);
+      lastOutputPush.delete(id);
+      lastTelemetryPush.delete(id);
+      castAllocator.release(id);
+    }
+    if (removed.size === 0) return;
+    for (let i = deliverables.length - 1; i >= 0; i--) {
+      if (removed.has(deliverables[i].agentId)) deliverables.splice(i, 1);
+    }
+    seenCollisionKeys.clear();
+    broadcast("snapshot", getSnapshot());
   }
 
   return {
@@ -685,6 +724,8 @@ export function createSessionStore({
     getDeliverables,
     getFileCollisions: computeFileCollisions,
     checkFileLock,
+    beginEditLock,
+    releaseEditLock,
     getAgent,
     findAgentByThreadId,
     spawnAgent,
@@ -699,5 +740,6 @@ export function createSessionStore({
     checkStalls,
     setSessionMeta,
     resetSession,
+    removeAgents,
   };
 }

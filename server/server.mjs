@@ -19,6 +19,7 @@ import { fileURLToPath } from "node:url";
 import { createCastAllocator } from "./cast-allocator.mjs";
 import { loadSpritePack } from "./pack-loader.mjs";
 import { createSessionStore } from "./session-store.mjs";
+import { serializeReplayMeta, serializeSessionMeta } from "./store-helpers.mjs";
 import { createMultiHarnessAdapter } from "./adapters/multi-harness.mjs";
 import { defaultOpenCodeDir } from "./adapters/opencode.mjs";
 import { createDemoSwarmAdapter } from "./adapters/demo-swarm.mjs";
@@ -380,6 +381,7 @@ export async function startServer(options = {}) {
       }
       const result = store.checkFileLock({
         filePath,
+        cwd: String(body?.cwd || ""),
         agentId: String(body?.agentId || ""),
         sessionId: String(body?.sessionId || ""),
       });
@@ -395,7 +397,9 @@ export async function startServer(options = {}) {
         sendJson(res, 400, { ok: false, error: err.message });
         return;
       }
-      const result = ingestHookEvent(store, body, { collisionMode });
+      const result = liveAdapter
+        ? liveAdapter.ingestHook(body, { collisionMode })
+        : ingestHookEvent(store, body, { collisionMode });
       sendJson(res, result.ok ? 200 : 400, result);
       return;
     }
@@ -403,7 +407,7 @@ export async function startServer(options = {}) {
     if (method === "GET" && pathname === "/api/sessions") {
       if (liveAdapter) {
         sendJson(res, 200, {
-          sessions: liveAdapter.listRootSessions(),
+          sessions: liveAdapter.listRootSessions().map((meta) => serializeSessionMeta(meta, { redact })),
           currentSessionId: liveAdapter.getCurrentSessionId(),
           currentHarness: liveAdapter.getCurrentHarness(),
           mode,
@@ -414,13 +418,13 @@ export async function startServer(options = {}) {
       const snap = store.getSnapshot();
       sendJson(res, 200, {
         sessions: snap.sessionId
-          ? [{
+          ? [serializeSessionMeta({
             id: snap.sessionId,
             label: snap.sessionLabel || snap.sessionId,
             file: replay || null,
             mtime: Date.now(),
             active: true,
-          }]
+          }, { redact })]
           : [],
         currentSessionId: snap.sessionId,
         mode,
@@ -447,11 +451,11 @@ export async function startServer(options = {}) {
       }
       const result = liveAdapter.selectRootSession(targetId);
       if (!result.ok) {
-        sendJson(res, 404, result);
+        sendJson(res, 404, redact ? { ok: false, error: "Root session not found" } : result);
         return;
       }
       sendJson(res, 200, {
-        ...result,
+        ...serializeSessionMeta(result, { redact }),
         currentSessionId: liveAdapter.getCurrentSessionId(),
         snapshot: store.getSnapshot(),
       });
@@ -472,11 +476,11 @@ export async function startServer(options = {}) {
       }
       const action = String(body?.action || "").toLowerCase();
       if (action === "pause") {
-        sendJson(res, 200, { ok: true, status: replayAdapter.pause() });
+        sendJson(res, 200, { ok: true, status: serializeReplayMeta(replayAdapter.pause(), { redact }) });
         return;
       }
       if (action === "resume") {
-        sendJson(res, 200, { ok: true, status: replayAdapter.resume() });
+        sendJson(res, 200, { ok: true, status: serializeReplayMeta(replayAdapter.resume(), { redact }) });
         return;
       }
       if (action === "speed") {
@@ -485,10 +489,10 @@ export async function startServer(options = {}) {
           sendJson(res, 400, { ok: false, error: "Invalid speed value" });
           return;
         }
-        sendJson(res, 200, { ok: true, status: replayAdapter.setSpeed(nextSpeed) });
+        sendJson(res, 200, { ok: true, status: serializeReplayMeta(replayAdapter.setSpeed(nextSpeed), { redact }) });
         return;
       }
-      sendJson(res, 400, { ok: false, error: `Unsupported replay action: ${action}` });
+      sendJson(res, 400, { ok: false, error: redact ? "Unsupported replay action" : `Unsupported replay action: ${action}` });
       return;
     }
 

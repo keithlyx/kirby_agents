@@ -40,57 +40,94 @@ export function createEventStream({
   } = callbacks;
 
   let pendingCalmCompletions = 0;
+  let sessionListRequest = 0;
+  let sessionSelection = 0;
+  let pendingSessionId = null;
+  let selectionQueue = Promise.resolve();
+  let listedSessionId = null;
+  let hasSessionList = false;
+  let stateRequest = 0;
+  let replayRequest = 0;
+  let streamRevision = 0;
+  let es = null;
+  let streamReady = false;
+  let retries = 0;
+
+  function renderSessions() {
+    if (!sessionSelectEl || !hasSessionList) return;
+    const list = appState.sessions;
+    const currentId = pendingSessionId ?? listedSessionId ?? appState.sessionId;
+    const privacy = isPrivacyActive();
+
+    sessionSelectEl.replaceChildren();
+    if (list.length === 0) {
+      const opt = document.createElement("option");
+      opt.value = "";
+      opt.textContent = privacy ? "Private session" : (appState.demo ? "Synthetic Demo" : (appState.sessionLabel || "No sessions"));
+      sessionSelectEl.appendChild(opt);
+      sessionSelectEl.disabled = true;
+      return;
+    }
+
+    let privateIndex = 0;
+    for (const s of list) {
+      const opt = document.createElement("option");
+      opt.value = s.id;
+      const prefix = s.active ? "● " : "";
+      const label = privacy
+        ? (s.id === "__all__" ? "All live sessions" : `Private session ${++privateIndex}`)
+        : (s.label || s.id);
+      opt.textContent = `${prefix}${label}`;
+      if (s.id === currentId) opt.selected = true;
+      sessionSelectEl.appendChild(opt);
+    }
+    sessionSelectEl.disabled = list.length <= 1;
+  }
 
   async function fetchSessions() {
     if (!sessionSelectEl) return;
+    const request = ++sessionListRequest;
     try {
       const res = await fetch("/api/sessions", { cache: "no-store" });
       if (!res.ok) return;
       const data = await res.json();
-      const list = Array.isArray(data.sessions) ? data.sessions : [];
-      const currentId = data.currentSessionId || appState.sessionId || "";
-      appState.sessions = list;
-
-      sessionSelectEl.replaceChildren();
-      if (list.length === 0) {
-        const opt = document.createElement("option");
-        opt.value = "";
-        opt.textContent = appState.demo ? "Synthetic Demo" : (appState.sessionLabel || "No sessions");
-        sessionSelectEl.appendChild(opt);
-        sessionSelectEl.disabled = true;
-        return;
-      }
-
-      for (const s of list) {
-        const opt = document.createElement("option");
-        opt.value = s.id;
-        const prefix = s.active ? "● " : "";
-        opt.textContent = `${prefix}${s.label || s.id}`;
-        if (s.id === currentId) opt.selected = true;
-        sessionSelectEl.appendChild(opt);
-      }
-      sessionSelectEl.disabled = list.length <= 1;
+      if (request !== sessionListRequest) return;
+      appState.sessions = Array.isArray(data.sessions) ? data.sessions : [];
+      listedSessionId = data.currentSessionId ?? null;
+      hasSessionList = true;
+      renderSessions();
     } catch {
       // Non-fatal: bridge may still be connecting
     }
   }
 
-  async function selectSession(sessionId) {
+  function selectSession(sessionId) {
     if (!sessionId) return;
-    try {
-      await fetch("/api/sessions/select", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sessionId }),
-      });
-      await fetchInitialState();
-      await fetchSessions();
-    } catch {
-      // Ignore network hiccup; SSE will resync
-    }
+    const selection = ++sessionSelection;
+    pendingSessionId = sessionId;
+    sessionListRequest++;
+    stateRequest++;
+    selectionQueue = selectionQueue.then(async () => {
+      if (selection !== sessionSelection) return;
+      try {
+        const res = await fetch("/api/sessions/select", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ sessionId }),
+        });
+        if (selection === sessionSelection && res.ok) fetchInitialState();
+      } catch {
+        // SSE keeps the current view in sync.
+      }
+      if (selection !== sessionSelection) return;
+      pendingSessionId = null;
+      fetchSessions();
+    });
   }
 
   async function sendReplayControl(payload) {
+    const request = ++replayRequest;
+    const revision = streamRevision;
     try {
       const res = await fetch("/api/replay", {
         method: "POST",
@@ -100,7 +137,7 @@ export function createEventStream({
       if (res.ok) {
         const data = await res.json().catch(() => null);
         const nextReplay = data && (data.replay || data.status);
-        if (nextReplay) {
+        if (nextReplay && request === replayRequest && revision === streamRevision && !streamReady) {
           updateReplayControls(nextReplay);
           refreshChrome({ replay: nextReplay });
         }
@@ -138,6 +175,7 @@ export function createEventStream({
 
   function applySnapshot(snap) {
     if (!snap || typeof snap !== "object") return;
+    if (snap.sessionId !== undefined && snap.sessionId !== appState.sessionId) clearCalmDigest();
     appState.gotSnapshot = true;
     const prevSelected = roster.selectedAgentId;
     office.reset();
@@ -177,6 +215,7 @@ export function createEventStream({
     roster.setDeliverables(snap.deliverables || []);
     roster.setCollisions(snap.collisions || []);
     refreshChrome(snap);
+    settleCalmDigest();
     roster.sync();
 
     if (prevSelected && office.get(prevSelected)) {
@@ -184,6 +223,24 @@ export function createEventStream({
     } else if (prevSelected) {
       roster.closeDrawer(false);
     }
+  }
+
+  function clearCalmDigest() {
+    pendingCalmCompletions = 0;
+  }
+
+  function settleCalmDigest() {
+    if (!pendingCalmCompletions || getFocusPacing() !== "calm") return;
+    const stillWorking = [...office.workers.values()].some(
+      (worker) => ["spawning", "working", "recalled"].includes(worker.state) && !worker.isWaitingForInput()
+    );
+    if (stillWorking) return;
+    const batch = pendingCalmCompletions;
+    clearCalmDigest();
+    const message = `${batch} output${batch === 1 ? "" : "s"} ready at Kirby's Desk`;
+    chimes.play("complete");
+    showToast("ok", `★ Crew finished — ${message}`);
+    sendDesktopNotification("Kirby Agents — Crew Finished", message, "kirby-calm-digest");
   }
 
   function handleEvent(type, msg) {
@@ -224,9 +281,9 @@ export function createEventStream({
       case "progress": {
         const w = office.get(msg.id);
         if (w) {
-          w.recoverIfStalled();
-          w.appendProgress(msg.text, now);
-          if (msg.text && !w.bubble.text) w.setText(msg.text, now);
+          if (!msg.historyOnly) w.recoverIfStalled();
+          w.appendProgress(msg.text, now, { historyOnly: msg.historyOnly });
+          if (!msg.historyOnly && msg.text && !w.bubble.text) w.setText(msg.text, now);
           roster.sync();
         }
         break;
@@ -264,9 +321,10 @@ export function createEventStream({
             const safePrompt = isPrivacyActive()
               ? "Waiting at Star Gate"
               : (w.approvalPrompt || "Waiting for approval");
-            showToast("warn", `✋ ${w.name} waiting at Star Gate`, w.id);
-            sendDesktopNotification("Kirby Agents — Waiting at Star Gate", `${w.name}: ${safePrompt}`, `kirby-approval-${w.id}`);
+            showToast("warn", `✋ ${w.displayName} waiting at Star Gate`, w.id);
+            sendDesktopNotification("Kirby Agents — Waiting at Star Gate", `${w.displayName}: ${safePrompt}`, `kirby-approval-${w.id}`);
           }
+          settleCalmDigest();
           roster.sync();
         }
         break;
@@ -296,20 +354,9 @@ export function createEventStream({
           if (appState.gotSnapshot && !appState.demo && focusPacing !== "quiet") {
             if (focusPacing === "all") {
               chimes.play("complete");
-              showToast("ok", `${w.name} delivered to Kirby's Desk`, w.id);
+              showToast("ok", `${w.displayName} delivered to Kirby's Desk`, w.id);
             } else {
-              // Calm Digest: stay quiet while crew is still working; chime once when whole active crew finishes
               pendingCalmCompletions += 1;
-              const stillWorking = [...office.workers.values()].some(
-                (other) => other.id !== w.id && ["spawning", "working", "recalled"].includes(other.state)
-              );
-              if (!stillWorking) {
-                const batch = pendingCalmCompletions;
-                pendingCalmCompletions = 0;
-                chimes.play("complete");
-                showToast("ok", `★ Crew finished — ${batch} output${batch === 1 ? "" : "s"} ready at Kirby's Desk`);
-                sendDesktopNotification("Kirby Agents — Crew Finished", `${batch} output${batch === 1 ? "" : "s"} ready at Kirby's Desk`, "kirby-calm-digest");
-              }
             }
           }
         } else if (msg.state === "recalled" || msg.state === "working") {
@@ -320,92 +367,99 @@ export function createEventStream({
           w.onStalled();
           if (appState.gotSnapshot && !appState.demo && focusPacing === "all") {
             chimes.play("alert");
-            showToast("warn", `${w.name} stalled — needs attention`, w.id);
-            sendDesktopNotification("Kirby Agents — Agent Stalled", `${w.name} needs attention`, `kirby-stalled-${w.id}`);
+            showToast("warn", `${w.displayName} stalled — needs attention`, w.id);
+            sendDesktopNotification("Kirby Agents — Agent Stalled", `${w.displayName} needs attention`, `kirby-stalled-${w.id}`);
           }
         } else if (msg.state === "failed") {
           w.needsApproval = false;
           w.onFailed(now);
           if (appState.gotSnapshot && !appState.demo && focusPacing !== "quiet") {
             chimes.play("alert");
-            showToast("err", `${w.name} needs attention`, w.id);
+            showToast("err", `${w.displayName} needs attention`, w.id);
             const safeErr = isPrivacyActive() ? "Task failed" : (w.lastError || "Task failed");
-            sendDesktopNotification("Kirby Agents — Agent Failed", `${w.name}: ${safeErr}`, `kirby-failed-${w.id}`);
+            sendDesktopNotification("Kirby Agents — Agent Failed", `${w.displayName}: ${safeErr}`, `kirby-failed-${w.id}`);
           }
         } else if (msg.state === "resting") {
           w.needsApproval = false;
           office.placeRestingImmediately(w);
         }
+        settleCalmDigest();
         refreshChrome();
         roster.sync();
         break;
       }
 
       case "session": {
+        if (msg.sessionId !== undefined && msg.sessionId !== appState.sessionId) clearCalmDigest();
         refreshChrome(msg);
         fetchSessions();
         break;
       }
 
       case "reset": {
+        clearCalmDigest();
         office.reset();
         roster.setDeliverables([]);
         roster.setCollisions([]);
         roster.closeDrawer(false);
         roster.closeInbox(false);
-        refreshChrome();
+        refreshChrome(msg);
         roster.sync();
+        fetchSessions();
         break;
       }
     }
   }
 
   async function fetchInitialState() {
+    if (streamReady) return;
+    const request = ++stateRequest;
+    const revision = streamRevision;
     try {
       const res = await fetch("/api/state", { cache: "no-store" });
       if (!res.ok) return;
       const state = await res.json();
-      applySnapshot(state);
+      if (request === stateRequest && revision === streamRevision && !streamReady) applySnapshot(state);
     } catch {
       // SSE reconnect flow will notify if server is unreachable
     }
   }
 
-  let es = null;
-  let retries = 0;
-
   function connectSSE() {
     if (es) es.close();
-    es = new EventSource("/events");
+    const connection = new EventSource("/events");
+    es = connection;
+    streamReady = false;
 
-    es.onopen = () => {
+    connection.onopen = () => {
+      if (es !== connection) return;
       retries = 0;
       if (offlineHintEl) offlineHintEl.classList.add("hidden");
     };
 
-    es.onerror = () => {
+    connection.onerror = () => {
+      if (es !== connection) return;
+      streamReady = false;
       setConn("pill-err", "Disconnected");
       retries += 1;
       if (retries >= 4) {
         if (offlineHintEl) offlineHintEl.classList.remove("hidden");
-        es.close();
+        connection.close();
       }
     };
 
-    // Handle unnamed default SSE messages carrying { type, ... }
-    es.onmessage = (ev) => {
+    function readEvent(type, ev) {
+      if (es !== connection) return;
       let msg;
       try { msg = JSON.parse(ev.data); } catch { return; }
-      handleEvent(msg.type, msg);
-    };
+      streamRevision++;
+      if ((type || msg?.type) === "snapshot") streamReady = true;
+      handleEvent(type, msg);
+    }
 
-    // Also handle named SSE events (event: snapshot / spawn / ...)
+    connection.onmessage = (ev) => readEvent(null, ev);
     for (const evtName of SSE_EVENT_TYPES) {
-      es.addEventListener(evtName, (ev) => {
-        let msg;
-        try { msg = JSON.parse(ev.data); } catch { return; }
-        handleEvent(evtName, msg);
-      });
+      connection.addEventListener(evtName, (ev) => readEvent(evtName, ev));
     }
   }
 
@@ -414,8 +468,8 @@ export function createEventStream({
       retries = 0;
       if (offlineHintEl) offlineHintEl.classList.add("hidden");
       setConn("pill-warn", "Reconnecting…");
-      fetchInitialState();
       connectSSE();
+      fetchInitialState();
     });
   }
 
@@ -423,5 +477,7 @@ export function createEventStream({
     fetchInitialState,
     fetchSessions,
     connectSSE,
+    renderSessions,
+    clearCalmDigest,
   };
 }

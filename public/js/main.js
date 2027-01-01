@@ -191,6 +191,8 @@ function boot() {
     sessions: [],
     gotSnapshot: false,
   };
+  let stream;
+  let pickerPrivacy;
 
   let showToast = () => {};
   const roster = new RosterController(office, {
@@ -238,6 +240,14 @@ function boot() {
     const locked = Boolean(appState.redact);
     office.privacyMode = active;
     roster.setPrivacyMode(active);
+    if (pickerPrivacy !== active) {
+      pickerPrivacy = active;
+      stream?.renderSessions();
+      if (active) {
+        stageHud.hideHoverTip();
+        toastRegionEl?.replaceChildren();
+      }
+    }
     if (privacyPillEl) {
       privacyPillEl.classList.toggle("hidden", !active);
       privacyPillEl.textContent = locked ? "🔒 Redacted" : "🔒 Safe";
@@ -266,12 +276,13 @@ function boot() {
     } catch {
       /* ignore */
     }
-    syncPrivacyUi();
     refreshChrome();
   }
 
   function applyFocusPacing(nextPacing) {
-    focusPacing = PACING_MODES.includes(nextPacing) ? nextPacing : "calm";
+    const pacing = PACING_MODES.includes(nextPacing) ? nextPacing : "calm";
+    if (focusPacing !== pacing) stream?.clearCalmDigest();
+    focusPacing = pacing;
     const label = PACING_LABELS[focusPacing] || "Calm";
     const icon = PACING_ICONS[focusPacing] || "☾";
     if (pacingLabelEl) pacingLabelEl.textContent = label;
@@ -474,7 +485,7 @@ function boot() {
     }
   }
 
-  const stream = createEventStream({
+  stream = createEventStream({
     office,
     roster,
     appState,
@@ -563,11 +574,9 @@ function boot() {
     scene.dirty = true;
   });
 
-  stream.fetchInitialState().finally(() => {
-    stageHud.updateHudOverlays();
-    stream.fetchSessions();
-    stream.connectSSE();
-  });
+  stream.connectSSE();
+  stream.fetchSessions();
+  stream.fetchInitialState().finally(() => stageHud.updateHudOverlays());
 
   // Periodically refresh session list when live
   setInterval(() => {

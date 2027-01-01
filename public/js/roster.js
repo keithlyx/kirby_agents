@@ -287,8 +287,14 @@ export class RosterController {
   }
 
   setPrivacyMode(enabled) {
+    const changed = this.privacyMode !== Boolean(enabled);
     this.privacyMode = Boolean(enabled);
     this.office.privacyMode = this.privacyMode;
+    if (changed && this.privacyMode) {
+      this.searchQuery = "";
+      if (this.searchEl) this.searchEl.value = "";
+    }
+    if (changed) this._renderCollisions();
     this._lastInboxKey = "";
     this._lastLinksKey = "";
     this._lastFilesKey = "";
@@ -415,6 +421,8 @@ export class RosterController {
 
   _renderCollisions() {
     if (!this.collisionBannerEl || !this.collisionSummaryEl || !this.collisionListEl) return;
+    this.collisionToggleBtn?.classList.toggle("hidden", this.privacyMode);
+    this.collisionListEl.replaceChildren();
     if (this.collisions.length === 0) {
       this.collisionBannerEl.classList.add("hidden");
       this.collisionListEl.classList.add("hidden");
@@ -427,7 +435,11 @@ export class RosterController {
       ? "1 file conflict between active agents"
       : `${this.collisions.length} file conflicts between active agents`;
 
-    this.collisionListEl.replaceChildren();
+    if (this.privacyMode) {
+      this.collisionListEl.classList.add("hidden");
+      this.collisionToggleBtn?.setAttribute("aria-expanded", "false");
+      return;
+    }
     for (const c of this.collisions.slice(0, 6)) {
       const li = document.createElement("li");
       const btn = document.createElement("button");

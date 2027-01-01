@@ -126,11 +126,12 @@ export const TOOLS = [
   {
     name: "kirby_check_file_lock",
     description:
-      "Check whether another active agent (even across different harnesses) is currently reading or editing a file path before you modify it.",
+      "Check whether another active agent holds an edit lock for this file.",
     inputSchema: {
       type: "object",
       properties: {
         filePath: { type: "string", description: "File path about to be edited." },
+        cwd: { type: "string", description: "Absolute working directory for a relative file path." },
         agentId: { type: "string", description: "Optional calling agent ID to exclude from self-conflicts." },
       },
       required: ["filePath"],
@@ -261,13 +262,13 @@ export async function callTool(name, args = {}) {
     }
     const res = await fetchJson("/api/collisions/check", {
       method: "POST",
-      body: { filePath, agentId: String(args?.agentId || "") },
+      body: { filePath, cwd: String(args?.cwd || ""), agentId: String(args?.agentId || "") },
     });
     const payload = res && typeof res === "object"
-      ? { file: res.file || filePath, locked: Boolean(res.locked), conflicts: res.conflicts || [], policy: res.policy || "warn" }
+      ? { file: res.file ?? filePath, locked: Boolean(res.locked), conflicts: res.conflicts || [], policy: res.policy || "warn" }
       : { file: filePath, locked: false, conflicts: [], policy: "warn" };
     const summary = payload.locked
-      ? `LOCKED: ${payload.file} is actively touched by ${payload.conflicts.map((c) => `${c.name} [${c.harness}]`).join(", ")}. Coordinate before editing.`
+      ? `LOCKED: ${payload.file} is being edited by ${payload.conflicts.map((c) => `${c.name} [${c.harness}]`).join(", ")}. Coordinate before editing.`
       : `CLEAR: No active conflicts on ${payload.file}.`;
     return structuredResult(payload, summary);
   }

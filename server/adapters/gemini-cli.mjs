@@ -13,19 +13,12 @@ import os from "node:os";
 import path from "node:path";
 
 import { classifyToolActivity, extractFilePathsFromToolInput } from "../lifecycle-spec.mjs";
+import { readJsonFile, startPolling } from "./io.mjs";
 
 const DEFAULT_CONTEXT_LIMIT = 1000000;
 
 export function defaultGeminiChatsRoot() {
   return path.join(os.homedir(), ".gemini", "tmp");
-}
-
-function safeParseJsonFile(filePath) {
-  try {
-    return JSON.parse(fs.readFileSync(filePath, "utf8"));
-  } catch {
-    return null;
-  }
 }
 
 function shortId(raw) {
@@ -62,15 +55,18 @@ function extractMessageText(content) {
   return "";
 }
 
-function probeGeminiSession(filePath) {
-  const data = safeParseJsonFile(filePath);
-  if (!data || typeof data !== "object" || !data.sessionId || !Array.isArray(data.messages)) {
+function fileRevision(filePath) {
+  try {
+    const st = fs.statSync(filePath);
+    if (!st.isFile()) return null;
+    return { key: [st.dev, st.ino, st.size, st.mtimeMs, st.ctimeMs].join(":"), mtime: st.mtimeMs };
+  } catch {
     return null;
   }
-  let st;
-  try {
-    st = fs.statSync(filePath);
-  } catch {
+}
+
+function probeGeminiSession(filePath, revision, data) {
+  if (!data || typeof data !== "object" || !data.sessionId || !Array.isArray(data.messages)) {
     return null;
   }
   const firstUser = data.messages.find((m) => m && m.type === "user");
@@ -82,10 +78,9 @@ function probeGeminiSession(filePath) {
     id: String(data.sessionId),
     file: filePath,
     project,
-    mtime: st.mtimeMs,
+    mtime: revision.mtime,
     label,
     harness: "gemini-cli",
-    data,
   };
 }
 
@@ -93,93 +88,138 @@ export function createGeminiCliAdapter({
   store,
   rootDir = defaultGeminiChatsRoot(),
   pollMs = 900,
+  indexTtlMs = 5000,
+  now = () => Date.now(),
 } = {}) {
   let currentSessionId = null;
   let currentMeta = null;
   let pinned = false;
   let timer = null;
-  const processedCounts = new Map(); // sessionId -> message count processed
-  const lastMtimes = new Map();
+  let lastIndexBuild = null;
+  let pendingSnapshot = null;
+  const index = new Map(); // file -> { revision, meta }
+  let records = new Map(); // message identity -> revision and emitted fields
+  let totals = { input: 0, output: 0, cached: 0, total: 0 };
 
-  function listRootSessions() {
-    const files = scanSessionFiles(rootDir);
-    const sessions = [];
-    for (const f of files) {
-      const info = probeGeminiSession(f);
-      if (info) {
-        const { data: _ignored, ...rest } = info;
-        sessions.push({ ...rest, active: rest.id === currentSessionId });
+  function remember(file, revision, data) {
+    const meta = probeGeminiSession(file, revision, data);
+    if (meta) index.set(file, { revision: revision.key, meta });
+    return meta;
+  }
+
+  function refreshIndex() {
+    const time = now();
+    if (lastIndexBuild !== null && time >= lastIndexBuild && time - lastIndexBuild < indexTtlMs) return;
+    const seen = new Set();
+    pendingSnapshot = null;
+    for (const file of scanSessionFiles(rootDir)) {
+      seen.add(file);
+      const revision = fileRevision(file);
+      if (!revision) { index.delete(file); continue; }
+      if (index.get(file)?.revision === revision.key) continue;
+      const data = readJsonFile(file);
+      const meta = remember(file, revision, data);
+      if (!meta) { index.delete(file); continue; }
+      // Keep at most one parsed snapshot for the immediately selected file.
+      if (!pendingSnapshot || revision.mtime > pendingSnapshot.mtime || file === currentMeta?.file) {
+        pendingSnapshot = { file, revision: revision.key, mtime: revision.mtime, data };
       }
     }
-    sessions.sort((a, b) => (b.mtime || 0) - (a.mtime || 0));
-    return sessions;
+    for (const file of index.keys()) if (!seen.has(file)) index.delete(file);
+    lastIndexBuild = time;
+  }
+
+  function listRootSessions() {
+    refreshIndex();
+    return [...index.values()]
+      .map(({ meta }) => ({ ...meta, active: meta.id === currentSessionId }))
+      .sort((a, b) => (b.mtime || 0) - (a.mtime || 0));
+  }
+
+  function resetCursor() {
+    records = new Map();
+    totals = { input: 0, output: 0, cached: 0, total: 0 };
+    lastAppliedRevision = null;
+  }
+  let lastAppliedRevision = null;
+
+  function tokenContribution(message) {
+    const tokens = message.tokens;
+    if (!tokens || typeof tokens !== "object") return { input: 0, output: 0, cached: 0, total: 0 };
+    const number = (value) => Number.isFinite(Number(value)) ? Math.max(0, Number(value)) : 0;
+    return { input: number(tokens.input), output: number(tokens.output), cached: number(tokens.cached), total: number(tokens.total) };
+  }
+
+  function adjustTokens(previous, next) {
+    for (const key of Object.keys(totals)) totals[key] += (next?.[key] || 0) - (previous?.[key] || 0);
   }
 
   function applySessionFile(meta) {
-    let st;
-    try {
-      st = fs.statSync(meta.file);
-    } catch {
-      return;
+    const revision = fileRevision(meta.file);
+    if (!revision || revision.key === lastAppliedRevision) return;
+    let data;
+    if (pendingSnapshot?.file === meta.file && pendingSnapshot.revision === revision.key) {
+      data = pendingSnapshot.data;
+      pendingSnapshot = null;
+    } else {
+      data = readJsonFile(meta.file);
     }
-    const prevMtime = lastMtimes.get(meta.id) || 0;
-    if (st.mtimeMs === prevMtime && processedCounts.has(meta.id)) return;
-    lastMtimes.set(meta.id, st.mtimeMs);
+    // Failed or partial writes must be retried even when the stat is unchanged.
+    if (!data || String(data.sessionId) !== meta.id || !Array.isArray(data.messages)) return;
+    const updatedMeta = remember(meta.file, revision, data);
+    if (updatedMeta) currentMeta = { ...updatedMeta, active: true };
 
-    const data = safeParseJsonFile(meta.file);
-    if (!data || !Array.isArray(data.messages)) return;
-
-    const agentId = shortId(meta.id);
-    if (!store.getAgent(agentId)) {
-      store.spawnAgent({
-        id: agentId,
-        name: meta.project || "Gemini CLI",
-        threadId: meta.id,
-        harness: "gemini-cli",
-        project: meta.project || "",
-        task: meta.label,
-        sessionPath: meta.file,
-        resumeCommand: `gemini --resume ${meta.id}`,
-        tokens: { contextLimit: DEFAULT_CONTEXT_LIMIT },
-      });
-    }
-
-    const startIdx = processedCounts.get(meta.id) || 0;
-    const msgs = data.messages;
-    if (msgs.length < startIdx) processedCounts.set(meta.id, 0);
-    const fromIdx = msgs.length < startIdx ? 0 : startIdx;
-
-    let totalIn = 0;
-    let totalOut = 0;
-    let totalCached = 0;
-    let totalAll = 0;
+    const agent = store.findAgentByThreadId(meta.id) ?? store.spawnAgent({
+      id: shortId(meta.id),
+      name: meta.project || "Gemini CLI",
+      threadId: meta.id,
+      harness: "gemini-cli",
+      project: meta.project || "",
+      task: meta.label,
+      sessionPath: meta.file,
+      resumeCommand: "gemini --resume " + meta.id,
+      tokens: { contextLimit: DEFAULT_CONTEXT_LIMIT },
+    });
+    const agentId = agent.id;
+    const nextRecords = new Map();
+    const seenIds = new Set();
+    let tokensChanged = false;
     let sawTokens = false;
-
-    for (let i = 0; i < msgs.length; i++) {
-      const m = msgs[i];
+    for (let i = 0; i < data.messages.length; i++) {
+      const m = data.messages[i];
       if (!m || typeof m !== "object") continue;
-      if (m.tokens && typeof m.tokens === "object") {
-        sawTokens = true;
-        totalIn += Number(m.tokens.input || 0);
-        totalOut += Number(m.tokens.output || 0);
-        totalCached += Number(m.tokens.cached || 0);
-        totalAll += Number(m.tokens.total || 0);
+      const id = m.id == null ? null : String(m.id);
+      const key = id !== null && !seenIds.has(id) ? "id:" + id : "index:" + i;
+      if (id !== null) seenIds.add(id);
+      const previous = records.get(key);
+      const revisionKey = JSON.stringify(m);
+      if (previous?.revision === revisionKey) {
+        nextRecords.set(key, previous);
+        if (m.tokens && typeof m.tokens === "object") sawTokens = true;
+        continue;
       }
-
-      if (i < fromIdx) continue;
-
-      if (m.type === "user") {
-        const text = extractMessageText(m.content);
-        if (text) {
-          store.updateTask(agentId, text.slice(0, 400));
-          store.updateAgentTelemetry(agentId, { harness: "gemini-cli", project: meta.project, activity: "thinking" });
-        }
+      const contribution = tokenContribution(m);
+      if (m.tokens && typeof m.tokens === "object") sawTokens = true;
+      if (Object.keys(totals).some((field) => (previous?.contribution[field] || 0) !== contribution[field])) {
+        adjustTokens(previous?.contribution, contribution);
+        tokensChanged = true;
+      }
+      const sameType = previous?.type === m.type;
+      const text = extractMessageText(m.content);
+      const calls = new Map();
+      if (m.type === "user" && text && (!sameType || previous.text !== text)) {
+        store.updateTask(agentId, text.slice(0, 400));
+        store.updateAgentTelemetry(agentId, { harness: "gemini-cli", project: meta.project, activity: "thinking" });
       } else if (m.type === "gemini") {
-        const text = extractMessageText(m.content);
-        if (text) store.pushAgentText(agentId, text, { source: "gemini-cli" });
-        const calls = Array.isArray(m.toolCalls) ? m.toolCalls : [];
-        for (const tc of calls) {
+        if (text && (!sameType || previous.text !== text)) store.pushAgentText(agentId, text, { source: "gemini-cli" });
+        const toolCalls = Array.isArray(m.toolCalls) ? m.toolCalls : [];
+        for (let j = 0; j < toolCalls.length; j++) {
+          const tc = toolCalls[j];
           if (!tc || typeof tc !== "object") continue;
+          const callKey = tc.id == null ? "index:" + j : "id:" + String(tc.id);
+          const callRevision = JSON.stringify(tc);
+          const oldCall = sameType ? previous.calls.get(callKey) : null;
+          if (oldCall?.revision === callRevision) { calls.set(callKey, oldCall); continue; }
           const toolName = String(tc.name || "");
           const activity = classifyToolActivity(toolName);
           const files = extractFilePathsFromToolInput(toolName, tc.args || {});
@@ -187,45 +227,46 @@ export function createGeminiCliAdapter({
             harness: "gemini-cli",
             project: meta.project,
             activity,
-            lastTool: files.length > 0 ? `${toolName} ${files[0]}` : toolName,
+            lastTool: files.length > 0 ? toolName + " " + files[0] : toolName,
             files,
             editing: activity === "editing",
           });
-          if (String(tc.status || "").toLowerCase() === "error" && tc.result) {
-            store.pushAgentText(agentId, `${toolName} error: ${String(tc.result).slice(0, 200)}`, { source: "gemini-tool" });
-          }
+          const error = String(tc.status || "").toLowerCase() === "error" && tc.result
+            ? toolName + " error: " + String(tc.result).slice(0, 200) : "";
+          if (error && error !== oldCall?.error) store.pushAgentText(agentId, error, { source: "gemini-tool" });
+          calls.set(callKey, { revision: callRevision, error });
         }
-      } else if (m.type === "error") {
-        store.failAgent(agentId, extractMessageText(m.content) || "Gemini CLI error");
+      } else if (m.type === "error" && (!sameType || previous.text !== text)) {
+        store.failAgent(agentId, text || "Gemini CLI error");
+      }
+      nextRecords.set(key, { revision: revisionKey, type: m.type, text, calls, contribution });
+    }
+    // Removing records also covers truncation, replacement and reordered IDs.
+    for (const [key, previous] of records) {
+      if (!nextRecords.has(key)) {
+        if (Object.values(previous.contribution).some(Boolean)) tokensChanged = true;
+        adjustTokens(previous.contribution, null);
       }
     }
-
-    if (sawTokens) {
+    if (tokensChanged || (sawTokens && lastAppliedRevision === null)) {
       store.updateAgentTelemetry(agentId, {
         harness: "gemini-cli",
         project: meta.project,
         tokens: {
-          input: totalIn,
-          output: totalOut,
-          cached: totalCached,
-          total: Math.max(totalAll, totalIn + totalOut),
+          ...totals,
+          total: Math.max(totals.total, totals.input + totals.output),
           contextLimit: DEFAULT_CONTEXT_LIMIT,
         },
       });
     }
-
-    processedCounts.set(meta.id, msgs.length);
+    records = nextRecords;
+    lastAppliedRevision = revision.key;
   }
 
-  function selectRootSession(sessionId) {
-    const sessions = listRootSessions();
-    const target = sessions.find((s) => s.id === sessionId);
-    if (!target) return { ok: false, error: `Gemini CLI session not found: ${sessionId}` };
-    pinned = true;
+  function activate(target) {
     currentSessionId = target.id;
     currentMeta = target;
-    processedCounts.delete(target.id);
-    lastMtimes.delete(target.id);
+    resetCursor();
     store.resetSession({
       sessionId: target.id,
       sessionLabel: target.label,
@@ -233,6 +274,13 @@ export function createGeminiCliAdapter({
       demo: false,
       replay: null,
     });
+  }
+
+  function selectRootSession(sessionId) {
+    const target = listRootSessions().find((s) => s.id === sessionId);
+    if (!target) return { ok: false, error: "Gemini CLI session not found: " + sessionId };
+    pinned = true;
+    activate(target);
     applySessionFile(target);
     return { ok: true, sessionId: target.id, label: target.label };
   }
@@ -240,19 +288,8 @@ export function createGeminiCliAdapter({
   function poll() {
     if (!pinned) {
       const sessions = listRootSessions();
-      if (sessions.length === 0) return;
-      if (sessions[0].id !== currentSessionId) {
-        currentSessionId = sessions[0].id;
-        currentMeta = sessions[0];
-        processedCounts.delete(currentMeta.id);
-        lastMtimes.delete(currentMeta.id);
-        store.resetSession({
-          sessionId: currentMeta.id,
-          sessionLabel: currentMeta.label,
-          sessionActive: true,
-          demo: false,
-          replay: null,
-        });
+      if (sessions.length && (sessions[0].id !== currentSessionId || sessions[0].file !== currentMeta?.file)) {
+        activate(sessions[0]);
       }
     }
     if (currentMeta) applySessionFile(currentMeta);
@@ -260,9 +297,7 @@ export function createGeminiCliAdapter({
 
   function start() {
     if (timer) return;
-    poll();
-    timer = setInterval(poll, pollMs);
-    if (typeof timer.unref === "function") timer.unref();
+    timer = startPolling(poll, pollMs);
   }
 
   function stop() {
@@ -272,12 +307,5 @@ export function createGeminiCliAdapter({
     }
   }
 
-  return {
-    listRootSessions,
-    selectRootSession,
-    getCurrentSessionId: () => currentSessionId,
-    poll,
-    start,
-    stop,
-  };
+  return { listRootSessions, selectRootSession, getCurrentSessionId: () => currentSessionId, poll, start, stop };
 }

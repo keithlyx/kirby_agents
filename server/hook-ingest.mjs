@@ -69,13 +69,13 @@ function extractHookProfileHints(payload) {
   return hints;
 }
 
-function ensureAgent(store, { agentId, name, harness, project, task, sessionId, hints = {} }) {
+function ensureAgent(store, { agentId, workerId, name, harness, project, task, hints = {}, recall = true }) {
   const existing = store.getAgent(agentId);
   if (!existing) {
     return store.spawnAgent({
       id: agentId,
       name,
-      threadId: sessionId || null,
+      threadId: workerId,
       harness,
       project,
       task: task || name,
@@ -85,7 +85,7 @@ function ensureAgent(store, { agentId, name, harness, project, task, sessionId, 
       ...hints,
     });
   }
-  if (existing.state === "completed" || existing.state === "resting" || existing.state === "failed" || existing.state === "failed_idle") {
+  if (recall && (existing.state === "completed" || existing.state === "resting" || existing.state === "failed" || existing.state === "failed_idle")) {
     store.recallAgent(agentId);
   }
   if (project && !existing.project) {
@@ -99,9 +99,9 @@ function ensureAgent(store, { agentId, name, harness, project, task, sessionId, 
  *
  * @param {ReturnType<import("./session-store.mjs").createSessionStore>} store
  * @param {Record<string, any>} payload
- * @param {{ collisionMode?: "warn" | "block" | "off" }} [opts]
+ * @param {{ collisionMode?: "warn" | "block" | "off", resolveAgentId?: (harness: string, workerId: string) => string }} [opts]
  */
-export function ingestHookEvent(store, payload = {}, { collisionMode = "warn" } = {}) {
+export function ingestHookEvent(store, payload = {}, { collisionMode = "warn", resolveAgentId = (_harness, id) => id } = {}) {
   if (!payload || typeof payload !== "object") {
     return { ok: false, error: "Invalid hook payload" };
   }
@@ -114,23 +114,32 @@ export function ingestHookEvent(store, payload = {}, { collisionMode = "warn" } 
   const rawHarness = String(payload.harness || "hook").trim().toLowerCase();
   const harness = HARNESS_NAME_SET.has(rawHarness) ? rawHarness : "hook";
   const sessionId = String(payload.session_id || payload.sessionId || "").trim();
-  const agentId = String(
+  const workerId = String(
     payload.agent_id
       || payload.agentId
       || payload.subagent_id
       || payload.subagentId
+      || payload.thread_id
+      || payload.threadId
       || sessionId
       || "hook-agent"
-  ).trim();
+  ).trim() || "hook-agent";
+  const agentId = resolveAgentId(harness, workerId);
   const cwd = String(payload.cwd || "").trim();
   const project = String(payload.project || (cwd ? path.basename(cwd) : "")).trim().slice(0, 80);
-  const name = deriveName(payload, project, agentId);
+  const name = deriveName(payload, project, workerId);
   const toolName = String(payload.tool_name || payload.toolName || payload.tool || "").trim();
   const toolInput = payload.tool_input ?? payload.toolInput ?? payload.input ?? null;
-  const effectiveCollisionMode = ["warn", "block", "off"].includes(collisionMode) ? collisionMode : "warn";
-  const hints = extractHookProfileHints(payload);
+  const configuredMode = ["warn", "block", "off"].includes(collisionMode) ? collisionMode : "warn";
+  // A relay may request stronger protection, but cannot weaken server policy.
+  const effectiveCollisionMode = configuredMode === "block" || payload.kirby_guard_mode === "block" ? "block"
+    : configuredMode === "warn" || payload.kirby_guard_mode === "warn" ? "warn" : "off";
+  const hints = { ...extractHookProfileHints(payload), ...(cwd ? { workspaceRoot: cwd } : {}) };
+  const workspaceRoot = cwd || store.getAgent(agentId)?.workspaceRoot || "";
+  const toolId = String(payload.tool_use_id || payload.toolUseId || payload.tool_call_id || payload.call_id || "").trim();
+  const lockPaths = () => extractFilePathsFromToolInput(toolName, toolInput, { preservePaths: true });
 
-  const base = { agentId, name, harness, project, sessionId, hints };
+  const base = { agentId, workerId, name, harness, project, hints };
 
   switch (eventName) {
     case "SessionStart": {
@@ -169,14 +178,15 @@ export function ingestHookEvent(store, payload = {}, { collisionMode = "warn" } 
       ensureAgent(store, { ...base, task: payload.task || name });
       const activity = classifyToolActivity(toolName);
       const files = extractFilePathsFromToolInput(toolName, toolInput);
+      const rawFiles = lockPaths();
       const isEdit = activity === "editing";
       const conflicts = [];
       const seenConflicts = new Set();
 
       // Check active file locks BEFORE recording this agent's edit so we catch pre-existing owners
       if (isEdit && files.length > 0 && effectiveCollisionMode !== "off") {
-        for (const filePath of files) {
-          const check = store.checkFileLock({ filePath, agentId, sessionId });
+        for (const filePath of rawFiles) {
+          const check = store.checkFileLock({ filePath, cwd: workspaceRoot, agentId, sessionId });
           if (check.locked) {
             for (const c of check.conflicts) {
               const key = `${check.file}:${c.id}`;
@@ -189,14 +199,20 @@ export function ingestHookEvent(store, payload = {}, { collisionMode = "warn" } 
         }
       }
 
+      const blocked = effectiveCollisionMode === "block" && conflicts.length > 0;
+      const lock = { files: rawFiles, cwd: workspaceRoot, toolName, toolId };
+      if (isEdit) {
+        if (blocked) store.releaseEditLock(agentId, lock);
+        else store.beginEditLock(agentId, lock);
+      }
       const lastTool = summarizeTool(toolName, files);
       store.updateAgentTelemetry(agentId, {
         harness,
         project,
-        activity,
+        activity: blocked ? "thinking" : activity,
         lastTool,
-        files,
-        editing: isEdit,
+        files: rawFiles,
+        editing: isEdit && !blocked,
         needsApproval: false,
         approvalPrompt: "",
         ...hints,
@@ -219,6 +235,7 @@ export function ingestHookEvent(store, payload = {}, { collisionMode = "warn" } 
 
     case "PermissionRequest": {
       ensureAgent(store, { ...base, task: payload.task || name });
+      store.releaseEditLock(agentId, { files: lockPaths(), cwd: workspaceRoot, toolName, toolId });
       const desc = (
         (toolInput && typeof toolInput === "object" && typeof toolInput.description === "string" && toolInput.description.trim())
         || payload.message
@@ -240,15 +257,15 @@ export function ingestHookEvent(store, payload = {}, { collisionMode = "warn" } 
     case "PostToolUse": {
       ensureAgent(store, { ...base, task: payload.task || name });
       const files = extractFilePathsFromToolInput(toolName, toolInput);
+      store.releaseEditLock(agentId, { files: lockPaths(), cwd: workspaceRoot, toolName, toolId });
       const activity = classifyToolActivity(toolName);
       const errText = extractErrorText(payload);
       store.updateAgentTelemetry(agentId, {
         harness,
         project,
-        activity: errText ? "thinking" : activity,
+        activity: errText || activity === "editing" ? "thinking" : activity,
         lastTool: summarizeTool(toolName, files),
-        files,
-        editing: activity === "editing" && !errText,
+        files: lockPaths(),
         needsApproval: false,
         approvalPrompt: "",
         ...hints,
@@ -259,9 +276,16 @@ export function ingestHookEvent(store, payload = {}, { collisionMode = "warn" } 
       return { ok: true, agentId, eventName, harness, conflicts: [] };
     }
 
+    case "PostToolUseFailure":
+    case "PermissionDenied":
+    case "ToolUseDenied": {
+      store.releaseEditLock(agentId, { files: lockPaths(), cwd: workspaceRoot, toolName, toolId, all: !toolName && !toolId });
+      return { ok: true, agentId, eventName, harness, conflicts: [] };
+    }
+
     case "SubagentStop":
     case "Stop": {
-      ensureAgent(store, { ...base, task: payload.task || name });
+      ensureAgent(store, { ...base, task: payload.task || name, recall: false });
       store.updateAgentTelemetry(agentId, { needsApproval: false, approvalPrompt: "", ...hints });
       const errText = extractErrorText(payload);
       const summary = String(payload.summary || payload.last_assistant_message || payload.message || "").trim();

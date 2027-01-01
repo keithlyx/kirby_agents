@@ -13,7 +13,7 @@ import {
 
 export function drawWorkerMicroTag(ctx, worker, cx, yTop) {
     ctx.save();
-    const raw = worker.name;
+    const raw = worker.displayName;
     const label = raw.length > 10 ? raw.slice(0, 9) + "…" : raw;
     ctx.font = "700 10px 'Inter','PingFang SC',sans-serif";
     const tw = Math.min(82, Math.max(38, ctx.measureText(label).width + 16));
