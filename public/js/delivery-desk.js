@@ -7,6 +7,7 @@ import {
   formatHarnessLabel,
   formatTokensCompact,
   getParcelMeta,
+  privateWorkerName,
   resolveEffectiveWorkMode,
 } from "./ui-format.js";
 
@@ -79,7 +80,7 @@ export function renderDeliveryDesk(ctrl) {
           left.className = "inbox-card-title-wrap";
           const nameEl = document.createElement("strong");
           nameEl.className = "inbox-card-name";
-          nameEl.textContent = w.name;
+          nameEl.textContent = w.displayName;
           const pMeta = getParcelMeta(w.parcelKind);
           const pChip = document.createElement("span");
           pChip.className = `parcel-chip ${pMeta.cls}`;
@@ -171,7 +172,7 @@ export function renderDeliveryDesk(ctrl) {
 
       const title = document.createElement("strong");
       title.className = "inbox-card-name";
-      title.textContent = d.agentName || d.agentId;
+      title.textContent = ctrl.privacyMode ? privateWorkerName(d.character) : (d.agentName || d.agentId);
       titleWrap.appendChild(title);
 
       if (isUnread) {

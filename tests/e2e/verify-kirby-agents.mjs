@@ -14,6 +14,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { startServer } from "../../server/server.mjs";
 
 import {
   collectAndVerifyUiInvariants,
@@ -25,6 +26,117 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ARTIFACT_DIR = path.join(__dirname, "artifacts");
 fs.mkdirSync(ARTIFACT_DIR, { recursive: true });
+
+async function runLiveSourcesScenario(cdp) {
+  const sessionsDir = path.resolve(__dirname, "../fixtures/codex-sessions");
+  const srv = await startServer({ port: 0, noSidebar: true, quiet: true, harness: "codex", sessionsDir });
+  const rootId = "11111111-1111-4111-8111-111111111111";
+  const otherRoot = "44444444-4444-4444-8444-444444444444";
+  const workerId = "22222222-2222-4222-8222-aaaa11112222";
+  cdp.errors.length = 0;
+  try {
+    const hook = await fetch(`${srv.url}/api/events`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        hook_event_name: "PermissionRequest",
+        harness: "codex",
+        session_id: rootId,
+        agent_id: workerId,
+        tool_input: { description: "Approve live fixture" },
+      }),
+    });
+    assert.equal(hook.status, 200);
+    const { agentId } = await hook.json();
+    const worker = `window.__officeDebug?.().agents.find(a => a.id === ${JSON.stringify(agentId)})`;
+    await cdp.setViewport(400, 840);
+    await cdp.call("Page.navigate", { url: srv.url });
+    await cdp.waitFor(`${worker}?.needsApproval && document.querySelector('#session-select')?.options.length === 3`, "live worker and session options");
+    const initial = await cdp.evaluate(worker);
+    const pickerLabels = "[...document.querySelector('#session-select').options].map(option => option.textContent)";
+    const visibleLabels = await cdp.evaluate(pickerLabels);
+    assert.ok(visibleLabels.some((label) => label.includes("kirby-alpha")));
+    await cdp.evaluate(`(() => {
+      const search = document.querySelector('#roster-search');
+      search.value = 'synthetic/private/path';
+      search.dispatchEvent(new Event('input'));
+    })()`);
+    await cdp.evaluate("document.querySelector('#privacy-toggle').click()");
+    await cdp.waitFor(
+      "document.querySelector('#session-label').textContent === 'Meeting Mode · Private Session' && " +
+      `${pickerLabels}.filter(label => label.includes('Private session')).length === 2 &&
+        document.querySelector('#roster-search').value === '' &&
+        [...document.querySelectorAll('.roster-name')].some(name => name.textContent === 'Worker #${initial.slot}')`,
+      "Meeting Mode masks the live title and session options"
+    );
+
+    for (const [sessionId, expectedWorker] of [[otherRoot, "builder"], [rootId, "security-bot"]]) {
+      const selected = await cdp.evaluate(`(() => {
+        const select = document.querySelector('#session-select');
+        select.value = ${JSON.stringify(sessionId)};
+        select.dispatchEvent(new Event('change'));
+        return select.value;
+      })()`);
+      assert.equal(selected, sessionId);
+      const target = JSON.stringify(sessionId);
+      await cdp.waitFor(
+        `document.querySelector('#session-select')?.value === ${target} &&
+          ${worker}?.needsApproval && window.__officeDebug().agentCount === 2 &&
+          ${pickerLabels}.filter(label => label.includes('Private session')).length === 2 &&
+          window.__officeDebug().agents.some(a => a.name === ${JSON.stringify(expectedWorker)})`,
+        `live transcript ${sessionId} switched without clearing approval`
+      );
+      assert.equal((await cdp.evaluate(worker)).slot, initial.slot);
+    }
+    await cdp.screenshot(path.join(ARTIFACT_DIR, "live-meeting-mode.png"));
+    await cdp.evaluate("document.querySelector('#privacy-toggle').click()");
+    await cdp.waitFor(
+      `${pickerLabels}.some(label => label.includes('kirby-alpha')) &&
+        document.querySelector('#session-label').textContent.includes('kirby-alpha')`,
+      "Turning Meeting Mode off restores the live picker and title"
+    );
+
+    await cdp.evaluate(`(async () => {
+      const fetchOriginal = window.fetch.bind(window);
+      const oldSnapshot = await fetchOriginal('/api/state');
+      let release;
+      const staleSnapshot = new Promise(resolve => { release = resolve; });
+      window.releaseOldSnapshot = () => release(oldSnapshot);
+      window.fetch = (url, options) => {
+        if (url === '/api/state') {
+          window.fetch = fetchOriginal;
+          window.oldSnapshotHeld = true;
+          return staleSnapshot;
+        }
+        return fetchOriginal(url, options);
+      };
+      document.querySelector('#reload-btn').click();
+    })()`);
+    await cdp.waitFor("window.oldSnapshotHeld", "HTTP fallback snapshot is held");
+    await cdp.evaluate(`(() => {
+      const select = document.querySelector('#session-select');
+      select.value = ${JSON.stringify(otherRoot)};
+      select.dispatchEvent(new Event('change'));
+    })()`);
+    await cdp.waitFor(
+      "window.__officeDebug().agents.some(agent => agent.name === 'builder')",
+      "Live stream receives the newer transcript"
+    );
+    const afterDelayedSnapshot = await cdp.evaluate(`(async () => {
+      window.releaseOldSnapshot();
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      return window.__officeDebug().agents.map(agent => agent.name);
+    })()`);
+    assert.ok(afterDelayedSnapshot.includes("builder"), "An older HTTP snapshot cannot replace the live town");
+    const debug = await collectAndVerifyUiInvariants(cdp);
+    assert.equal(cdp.errors.length, 0, cdp.errors.join("\n"));
+    await cdp.screenshot(path.join(ARTIFACT_DIR, "live-hook-fallback.png"));
+    return { scenario: "live-hook-fallback", agents: debug.agentCount, needsApproval: debug.needsApprovalCount };
+  } finally {
+    await cdp.call("Page.navigate", { url: "about:blank" });
+    await srv.close();
+  }
+}
 
 async function dispatchCanvasClick(cdp, clientX, clientY) {
   await cdp.evaluate(`(() => {
@@ -559,6 +671,9 @@ async function main() {
       summary.push(result);
       console.log("PASS", JSON.stringify(result));
     }
+    const liveResult = await runLiveSourcesScenario(cdp);
+    summary.push(liveResult);
+    console.log("PASS", JSON.stringify(liveResult));
   } finally {
     await cdp.close();
   }

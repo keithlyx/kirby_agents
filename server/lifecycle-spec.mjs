@@ -343,15 +343,19 @@ export function normalizeTouchedPath(rawPath) {
  *
  * @param {string} toolName
  * @param {unknown} toolInput
+ * @param {{preservePaths?: boolean}} [options]
  * @returns {string[]}
  */
-export function extractFilePathsFromToolInput(toolName, toolInput) {
+export function extractFilePathsFromToolInput(toolName, toolInput, { preservePaths = false } = {}) {
   const found = [];
   const seen = new Set();
 
   function addPath(candidate) {
     if (typeof candidate !== "string") return;
-    const norm = normalizeTouchedPath(candidate);
+    const raw = candidate.trim();
+    const norm = preservePaths
+      ? (raw.length <= 4096 && !/[\r\n\0]/.test(raw) ? raw : "")
+      : normalizeTouchedPath(raw);
     if (norm && !seen.has(norm)) {
       seen.add(norm);
       found.push(norm);
@@ -379,7 +383,7 @@ export function extractFilePathsFromToolInput(toolName, toolInput) {
 
   if (toolInput && typeof toolInput === "object") {
     const obj = /** @type {Record<string, unknown>} */ (toolInput);
-    for (const key of ["file_path", "filePath", "TargetFile", "AbsolutePath", "path", "File", "absolute_path"]) {
+    for (const key of ["file_path", "filePath", "TargetFile", "AbsolutePath", "path", "File", "absolute_path", "file", "SearchPath", "target_file"]) {
       if (typeof obj[key] === "string") addPath(obj[key]);
     }
     if (Array.isArray(obj.paths)) {

@@ -129,10 +129,10 @@ export function updateRosterRow(ctrl, entry, worker) {
       entry.rawPortraitUrl = portraitUrl;
       entry.img.src = portraitUrl;
     }
-    entry.img.alt = `${worker.character?.displayName || worker.name} portrait`;
+    entry.img.alt = `${ctrl.privacyMode ? worker.displayName : (worker.character?.displayName || worker.name)} portrait`;
 
-    if (entry.nameEl.textContent !== worker.name) {
-      entry.nameEl.textContent = worker.name;
+    if (entry.nameEl.textContent !== worker.displayName) {
+      entry.nameEl.textContent = worker.displayName;
     }
 
     if (entry.charEl.textContent !== charLabel) {

@@ -1,5 +1,9 @@
 /* Kirby Agents — pure UI formatters, metadata maps, safe URL sanitization, and IDE jump helpers. */
 
+export function privateWorkerName(character) {
+  return Number.isInteger(character?.slot) && character.slot > 0 ? `Worker #${character.slot}` : "Private worker";
+}
+
 const STATUS_META = {
   spawning:    { icon: "✦", label: "Joining",    bucket: "working",   cls: "st-working",     priority: 3 },
   working:     { icon: "●", label: "Working",    bucket: "working",   cls: "st-working",     priority: 3 },

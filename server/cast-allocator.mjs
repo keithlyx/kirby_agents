@@ -116,6 +116,7 @@ function applyPackOverride(spec, overrides) {
 export function createCastAllocator({ packOverrides = null } = {}) {
   const overrides = normalizeOverrides(packOverrides);
   const assignments = new Map();
+  const availableSlots = new Set();
   let nextSlot = 1;
 
   function assign(agentId) {
@@ -123,7 +124,8 @@ export function createCastAllocator({ packOverrides = null } = {}) {
     const existing = assignments.get(key);
     if (existing) return { ...existing };
 
-    const slot = nextSlot++;
+    const slot = availableSlots.size ? Math.min(...availableSlots) : nextSlot++;
+    availableSlots.delete(slot);
     const baseSpec = slot <= PRIMARY_CAST.length
       ? PRIMARY_CAST[slot - 1]
       : EXTENDED_OVERFLOW_CAST[(slot - PRIMARY_CAST.length - 1) % EXTENDED_OVERFLOW_CAST.length];
@@ -155,7 +157,16 @@ export function createCastAllocator({ packOverrides = null } = {}) {
 
   function reset() {
     assignments.clear();
+    availableSlots.clear();
     nextSlot = 1;
+  }
+
+  function release(agentId) {
+    const key = String(agentId);
+    const assigned = assignments.get(key);
+    if (!assigned) return;
+    availableSlots.add(assigned.slot);
+    assignments.delete(key);
   }
 
   function listCatalog() {
@@ -178,6 +189,7 @@ export function createCastAllocator({ packOverrides = null } = {}) {
 
   return {
     assign,
+    release,
     get,
     getCoordinator,
     reset,

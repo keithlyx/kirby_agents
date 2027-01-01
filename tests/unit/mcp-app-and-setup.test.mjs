@@ -1,9 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { MCP_APP_MIME, MCP_APP_URI } from "../../server/mcp-app-ui.mjs";
 import { handleMessage } from "../../server/mcp.mjs";
@@ -19,6 +21,73 @@ async function rpc(msg) {
   await handleMessage({ jsonrpc: "2.0", ...msg }, (r) => replies.push(r));
   return replies[0];
 }
+
+test("release archive carries runnable hooks, MCP, and the integrations written by setup", async (t) => {
+  const temp = makeTmpDir("kirby-release-");
+  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
+  const checkout = path.resolve(process.cwd());
+  const source = path.join(temp, "source");
+  const extracted = path.join(temp, "extracted");
+  const home = path.join(temp, "home");
+  fs.mkdirSync(source);
+  fs.mkdirSync(extracted);
+  for (const entry of [
+    "server", "public", "scripts", "skills", "hooks", "plugins", "opencode-plugin",
+    ".codex-plugin", ".mcp.json", "docs", "package.json", "README.md", "LICENSE",
+  ]) {
+    fs.cpSync(path.join(checkout, entry), path.join(source, entry), { recursive: true });
+  }
+  fs.writeFileSync(path.join(source, "docs", "private.local.md"), "private notes");
+  execFileSync(process.execPath, [path.join(source, "scripts", "pack-release.mjs")]);
+  const dist = path.join(source, "dist");
+  const archive = fs.readdirSync(dist).find((entry) => entry.endsWith(".tar.gz"));
+  assert.ok(archive);
+  execFileSync("tar", ["-xzf", path.join(dist, archive), "-C", extracted]);
+  const readConfig = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
+  const plugin = readConfig(path.join(extracted, ".codex-plugin", "plugin.json"));
+  const hookConfig = readConfig(path.join(extracted, plugin.hooks));
+  const mcpConfig = readConfig(path.join(extracted, plugin.mcpServers));
+  assert.equal(fs.existsSync(path.join(extracted, "docs", "private.local.md")), false);
+  const hookArgs = Object.values(hookConfig.hooks).flat().flatMap((group) => group.hooks);
+  assert.ok(hookArgs.length > 0);
+  const relays = new Set();
+  for (const { command } of hookArgs) {
+    const [, relay] = command.match(/"\${PLUGIN_ROOT}\/([^"]+)"/);
+    assert.ok(fs.existsSync(path.join(extracted, relay)));
+    relays.add(relay);
+  }
+  assert.deepEqual([...relays], ["hooks/kirby-hook.mjs"]);
+  for (const { args } of Object.values(mcpConfig.mcpServers)) {
+    const entry = args[0].replace("${PLUGIN_ROOT}/", "");
+    execFileSync(process.execPath, ["--check", path.join(extracted, entry)]);
+  }
+  const { runSetup: packagedSetup } = await import(pathToFileURL(path.join(extracted, "server", "setup-cli.mjs")).href);
+  const dryRun = packagedSetup({ homeDir: home, harness: "codex,claude-code,antigravity,opencode", dryRun: true });
+  assert.ok(dryRun.changes.length > 0);
+  assert.equal(fs.existsSync(home), false);
+  packagedSetup({ homeDir: home, harness: "codex,claude-code,antigravity,opencode" });
+  const openCode = readConfig(path.join(home, ".config", "opencode", "opencode.json"));
+  for (const target of openCode.plugins) {
+    const manifest = readConfig(path.join(target, "package.json"));
+    assert.ok(fs.existsSync(path.join(target, manifest.exports["."])));
+  }
+
+  const { startServer: packagedServer } = await import(pathToFileURL(path.join(extracted, "server", "server.mjs")).href);
+  const srv = await packagedServer({ port: 0, noSidebar: true, quiet: true, harness: "codex", sessionsDir: path.join(home, "sessions") });
+  try {
+    const health = await fetch(`${srv.url}/api/health`);
+    assert.equal(health.status, 200);
+    const relay = spawn(process.execPath, [
+      path.join(extracted, [...relays][0]), "--port", String(srv.port), "--harness", "codex",
+    ], { stdio: ["pipe", "ignore", "inherit"] });
+    const exited = once(relay, "close");
+    relay.stdin.end(JSON.stringify({ hook_event_name: "SessionStart", session_id: "release-hook-test" }));
+    assert.equal((await exited)[0], 0);
+    assert.equal(srv.store.getSnapshot().agents[0]?.id, "release-hook-test");
+  } finally {
+    await srv.close();
+  }
+});
 
 test("MCP server advertises resources, MCP App ui:// plaza HTML with zero XSS sinks, and Antigravity/OpenAI tool metadata", async () => {
   const init = await rpc({ id: 1, method: "initialize", params: { protocolVersion: "2026-01-26" } });
@@ -121,8 +190,94 @@ test("setup-cli installs idempotently across Codex, Claude Code, Antigravity, Op
   }
 });
 
-test("MCP stdio server end-to-end serves kirby_open_plaza, kirby_list_active_agents, and kirby_check_file_lock", async () => {
-  const srv = await startServer({ port: 0, noSidebar: true, quiet: true, harness: "codex" });
+test("setup and uninstall reject invalid config before writing any targeted file", (t) => {
+  const homeDir = makeTmpDir("kirby-config-preflight-");
+  t.after(() => fs.rmSync(homeDir, { recursive: true, force: true }));
+  const codex = path.join(homeDir, ".codex");
+  const claude = path.join(homeDir, ".claude");
+  fs.mkdirSync(codex);
+  fs.mkdirSync(claude);
+  const toml = path.join(codex, "config.toml");
+  const config = path.join(claude, "settings.json");
+  const original = '[mcp_servers.kirby-agents]\ncommand = "node"\n';
+  fs.writeFileSync(toml, original);
+
+  for (const invalid of ["{", "null", "[]", '{"hooks": []}']) {
+    fs.writeFileSync(config, invalid);
+    for (const action of ["setup", "uninstall"]) {
+      assert.throws(() => runSetup({ action, homeDir }), /settings\.json/);
+      assert.equal(fs.readFileSync(config, "utf8"), invalid);
+      assert.equal(fs.readFileSync(toml, "utf8"), original);
+      assert.deepEqual(fs.readdirSync(codex), ["config.toml"]);
+      assert.deepEqual(fs.readdirSync(claude), ["settings.json"]);
+    }
+  }
+  fs.unlinkSync(config);
+  fs.mkdirSync(config);
+  assert.throws(() => runSetup({ homeDir }), /settings\.json/);
+  assert.equal(fs.readFileSync(toml, "utf8"), original);
+});
+
+test("uninstall preserves files without Kirby entries byte for byte", (t) => {
+  const homeDir = makeTmpDir("kirby-uninstall-noop-");
+  t.after(() => fs.rmSync(homeDir, { recursive: true, force: true }));
+  const configs = new Map([
+    [".codex/config.toml", '[user]\nname = "dev"\n\n\n'],
+    [".codex/hooks.json", '{"hooks":{"Stop":[{"hooks":[{"command":"node ./my-hook-entry.mjs"}]}]}}'],
+    [".claude/settings.json", '{"statusLine":"keep me"}'],
+    [".gemini/antigravity/mcp_config.json", '{}'],
+    [".config/opencode/opencode.json", '{"plugins":["my-opencode-plugin"]}'],
+  ]);
+  for (const [relative, text] of configs) {
+    const file = path.join(homeDir, relative);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, text);
+  }
+  assert.deepEqual(runSetup({ action: "uninstall", homeDir }).changes, []);
+  for (const [relative, text] of configs) {
+    const file = path.join(homeDir, relative);
+    assert.equal(fs.readFileSync(file, "utf8"), text);
+    assert.equal(fs.existsSync(`${file}.kirby-agents.bak`), false);
+  }
+});
+
+test("setup replaces legacy Codex subtables and escapes paths in TOML", (t) => {
+  const homeDir = makeTmpDir("kirby-toml-subtables-");
+  t.after(() => fs.rmSync(homeDir, { recursive: true, force: true }));
+  const codex = path.join(homeDir, ".codex");
+  fs.mkdirSync(codex);
+  const config = path.join(codex, "config.toml");
+  fs.writeFileSync(config, [
+    '[mcp_servers.kirby-agents]', 'command = "old"',
+    '[mcp_servers.kirby-agents.env]', 'OLD = "yes"',
+    '[mcp_servers.other]', 'command = "keep"', '',
+  ].join("\n"));
+  const repoRoot = path.join(homeDir, 'repo "quoted"');
+  runSetup({ homeDir, repoRoot, harness: "codex", installHooks: false });
+  const result = fs.readFileSync(config, "utf8");
+  assert.doesNotMatch(result, /kirby-agents\.env|OLD =/);
+  assert.match(result, /\[mcp_servers\.other\]\ncommand = "keep"/);
+  const args = result.match(/^args = (.+)$/m)?.[1];
+  assert.deepEqual(JSON.parse(args), [path.join(repoRoot, "server", "mcp.mjs").replaceAll("\\", "/")]);
+  assert.deepEqual(runSetup({ homeDir, repoRoot, harness: "codex", installHooks: false }).changes, []);
+});
+
+test("doctor identifies only the configured Kirby OpenCode plugin", async (t) => {
+  const homeDir = makeTmpDir("kirby-doctor-plugin-");
+  t.after(() => fs.rmSync(homeDir, { recursive: true, force: true }));
+  const dir = path.join(homeDir, ".config", "opencode");
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, "opencode.json");
+  fs.writeFileSync(file, JSON.stringify({ plugins: ["my-opencode-plugin"] }));
+  assert.equal((await runDoctor({ homeDir, port: 1 })).harnesses.opencode.pluginConfigured, false);
+  fs.writeFileSync(file, JSON.stringify({ plugins: ["opencode-kirby-agents"] }));
+  assert.equal((await runDoctor({ homeDir, port: 1 })).harnesses.opencode.pluginConfigured, true);
+});
+
+test("MCP stdio server end-to-end serves kirby_open_plaza, kirby_list_active_agents, and kirby_check_file_lock", async (t) => {
+  const sessionsDir = makeTmpDir("kirby-mcp-sessions-");
+  t.after(() => fs.rmdirSync(sessionsDir));
+  const srv = await startServer({ port: 0, noSidebar: true, quiet: true, harness: "codex", sessionsDir });
   srv.store.spawnAgent({
     id: "editor-1",
     name: "Editor Kirby",
@@ -130,6 +285,7 @@ test("MCP stdio server end-to-end serves kirby_open_plaza, kirby_list_active_age
     filesTouched: ["server/session-store.mjs"],
     editingFiles: ["server/session-store.mjs"],
   });
+  srv.store.beginEditLock("editor-1", { cwd: "/work/kirby", files: ["server/session-store.mjs"] });
   srv.store.spawnAgent({
     id: "approver-1",
     name: "Approval Waddle",
@@ -199,7 +355,7 @@ test("MCP stdio server end-to-end serves kirby_open_plaza, kirby_list_active_age
 
     const lock = await sendRpc(4, "tools/call", {
       name: "kirby_check_file_lock",
-      arguments: { filePath: "server/session-store.mjs", agentId: "other-agent" },
+      arguments: { filePath: "server/session-store.mjs", cwd: "/work/kirby", agentId: "other-agent" },
     });
     assert.equal(lock.result.structuredContent.locked, true);
     assert.equal(lock.result.structuredContent.conflicts[0].id, "editor-1");

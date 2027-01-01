@@ -3,6 +3,8 @@
  * for the Kirby Agents session store.
  */
 
+import path from "node:path";
+
 import {
   ACTIVITY_STATE_SET,
   HARNESS_NAME_SET,
@@ -19,6 +21,33 @@ import {
 
 export function emptyTokens(contextLimit = 128000) {
   return { input: 0, output: 0, cached: 0, total: 0, contextLimit, estimated: false };
+}
+
+// Session IDs are opaque selection keys. Labels, paths and project names may
+// contain prompts or workspace details, so only the former remain public.
+export function serializeSessionMeta(meta, { redact = false } = {}) {
+  if (!meta || !redact) return meta ? { ...meta } : meta;
+  const result = {};
+  for (const key of ["id", "sessionId", "harness", "mtime", "active", "pinned", "allSessions", "ok", "sessionActive", "demo", "redact"]) {
+    if (key in meta) result[key] = meta[key];
+  }
+  if ("label" in meta) result.label = meta.id === "__all__" ? "All Live Sessions" : redactText(meta.label);
+  if ("sessionLabel" in meta) result.sessionLabel = redactText(meta.sessionLabel);
+  if ("file" in meta) result.file = null;
+  if ("project" in meta) result.project = redactText(meta.project);
+  if ("cwd" in meta) result.cwd = null;
+  if ("replay" in meta) result.replay = serializeReplayMeta(meta.replay, { redact });
+  return result;
+}
+
+export function serializeReplayMeta(replay, { redact = false } = {}) {
+  if (!replay || !redact) return replay ? { ...replay } : replay;
+  const result = {};
+  for (const key of ["active", "paused", "finished", "speed", "currentIndex", "totalEvents", "progress", "matched", "dropped"]) {
+    if (key in replay) result[key] = replay[key];
+  }
+  if ("file" in replay) result.file = null;
+  return result;
 }
 
 export function clampNonNeg(value) {
@@ -50,11 +79,12 @@ export function computeRawFileCollisions(agents) {
   const groups = [];
   for (const a of agents.values()) {
     if (a.state !== "working" && a.state !== "stalled") continue;
-    for (const file of a.filesTouched) {
+    const history = a.fileHistory?.values() || a.filesTouched.map((file) => ({ file, identity: "" }));
+    for (const { file, identity } of history) {
       const entry = { id: a.id, name: a.name, editing: a.editingFiles.includes(file) };
-      let group = groups.find((g) => pathsMatch(g.file, file));
+      let group = groups.find((g) => identity ? g.identity === identity : !g.identity && pathsMatch(g.file, file));
       if (!group) {
-        group = { file, owners: [] };
+        group = { file, identity, owners: [] };
         groups.push(group);
       } else if (file.length < group.file.length && file.includes("/")) {
         // Prefer concise repo-relative path for display when matching suffix
@@ -80,24 +110,72 @@ export function computeRawFileCollisions(agents) {
   return collisions;
 }
 
-export function checkAgentFileLock(agents, { filePath, agentId = "", sessionId: callerSessionId = "" } = {}, maybePath) {
+// Tool paths can come from a different operating system than the bridge.
+// Resolve only paths with a known root. A suffix alone cannot identify a file.
+export function resolveWorkspaceFile(rawPath, cwd = "") {
+  if (typeof rawPath !== "string" || /[\r\n\0]/.test(rawPath)) return "";
+  function workspacePath(value) {
+    const text = String(value || "").trim();
+    if (!/^file:\/\//i.test(text)) return text.replaceAll("\\", "/");
+    try {
+      const url = new URL(text);
+      if (url.search || url.hash) return "";
+      let decoded = decodeURIComponent(url.pathname);
+      if (/[\r\n\0]/.test(decoded)) return "";
+      if (url.hostname) return `//${url.hostname}${decoded}`;
+      if (/^\/[a-z]:\//i.test(decoded)) decoded = decoded.slice(1);
+      return decoded.replaceAll("\\", "/");
+    } catch {
+      return "";
+    }
+  }
+  const file = workspacePath(rawPath);
+  const root = workspacePath(cwd);
+  if (!file || file.length > 4096 || /[\r\n\0]/.test(root)) return "";
+  const windowsAbsolute = (s) => /^[a-z]:\//i.test(s) || /^\/\/[^/]+\/[^/]+/.test(s);
+  if (windowsAbsolute(file)) return "win:" + path.win32.normalize(file).toLowerCase();
+  if (file.startsWith("/")) return "posix:" + path.posix.normalize(file);
+  if (windowsAbsolute(root)) return "win:" + path.win32.resolve(root, file).toLowerCase();
+  if (root.startsWith("/")) return "posix:" + path.posix.resolve(root, file);
+  return "";
+}
+
+export function rememberFileHistory(agent, files, cwd = "") {
+  if (!agent.fileHistory) agent.fileHistory = new Map();
+  let changed = false;
+  for (const raw of files) {
+    const file = normalizeTouchedPath(raw);
+    if (!file) continue;
+    const identity = resolveWorkspaceFile(raw, cwd);
+    const key = identity || "unknown:" + file;
+    if (agent.fileHistory.has(key)) continue;
+    agent.fileHistory.set(key, { file, identity });
+    changed = true;
+  }
+  while (agent.fileHistory.size > MAX_FILES_TOUCHED) {
+    agent.fileHistory.delete(agent.fileHistory.keys().next().value);
+  }
+  return changed;
+}
+
+export function checkAgentFileLock(agents, editLocks, { filePath, cwd = "", agentId = "", sessionId: callerSessionId = "" } = {}, maybePath, maybeText = (value) => value) {
   const norm = normalizeTouchedPath(filePath);
-  if (!norm) return { file: "", locked: false, conflicts: [] };
+  const identity = resolveWorkspaceFile(filePath, cwd);
+  if (!norm || !identity) return { file: maybePath(norm), locked: false, conflicts: [] };
   const conflicts = [];
   for (const a of agents.values()) {
     if (a.state !== "working" && a.state !== "stalled") continue;
     if (agentId && a.id === agentId) continue;
-    if (callerSessionId && a.id === callerSessionId) continue;
-    const isEditing = a.editingFiles.some((f) => pathsMatch(f, norm));
-    const isTouched = a.filesTouched.some((f) => pathsMatch(f, norm));
-    if (!isEditing && !isTouched) continue;
+    if (!agentId && callerSessionId && a.id === callerSessionId) continue;
+    const locks = editLocks.get(a.id);
+    if (!locks || ![...locks.values()].some((lock) => lock.identities.has(identity))) continue;
     conflicts.push({
       id: a.id,
-      name: a.name,
+      name: maybeText(a.name),
       harness: a.harness,
       activity: a.activity,
       state: a.state,
-      editing: isEditing,
+      editing: true,
       character: a.character ? { ...a.character } : null,
     });
   }
@@ -180,22 +258,22 @@ export function createStoreSerializers(redact) {
   }
 
   function maybeTool(lastTool) {
-    return redact ? (lastTool ? String(lastTool).split(/\s+/)[0] : "") : lastTool;
+    return maybeText(lastTool);
   }
 
   function serializeAgent(a) {
     return {
       id: a.id,
-      name: a.name,
+      name: maybeText(a.name),
       threadId: a.threadId,
       state: a.state,
       activity: a.activity,
       harness: a.harness,
       workMode: a.workMode || "swe",
       parcelKind: a.parcelKind || "code",
-      sourceApp: a.sourceApp || "",
+      sourceApp: maybeText(a.sourceApp || ""),
       links: maybeLinks(a.links),
-      project: a.project || "",
+      project: maybeText(a.project || ""),
       needsApproval: Boolean(a.needsApproval),
       approvalPrompt: maybeText(a.approvalPrompt || ""),
       text: maybeText(a.text),
@@ -218,9 +296,10 @@ export function createStoreSerializers(redact) {
   function serializeDeliverable(d) {
     return {
       ...d,
+      agentName: maybeText(d.agentName),
       workMode: d.workMode || "swe",
       parcelKind: d.parcelKind || "code",
-      sourceApp: d.sourceApp || "",
+      sourceApp: maybeText(d.sourceApp || ""),
       links: maybeLinks(d.links),
       task: maybeText(d.task),
       summary: maybeText(d.summary),
@@ -246,6 +325,8 @@ export function applyTelemetryPatch(a, patch) {
   let filesChanged = false;
   let linksChanged = false;
   let toolChanged = false;
+
+  if (patch.workspaceRoot) a.workspaceRoot = String(patch.workspaceRoot);
 
   if (patch.activity && ACTIVITY_STATE_SET.has(patch.activity) && patch.activity !== a.activity) {
     a.activity = patch.activity;
@@ -308,6 +389,10 @@ export function applyTelemetryPatch(a, patch) {
     changed = true;
   }
   if (Array.isArray(patch.files) && patch.files.length > 0) {
+    if (rememberFileHistory(a, patch.files, a.workspaceRoot)) {
+      filesChanged = true;
+      changed = true;
+    }
     if (appendUniqueNormalizedPaths(a.filesTouched, patch.files)) {
       filesChanged = true;
       changed = true;
@@ -318,11 +403,25 @@ export function applyTelemetryPatch(a, patch) {
     }
   }
   if (Array.isArray(patch.editingFiles) && patch.editingFiles.length > 0) {
+    if (rememberFileHistory(a, patch.editingFiles, a.workspaceRoot)) {
+      filesChanged = true;
+      changed = true;
+    }
     if (appendUniqueNormalizedPaths(a.filesTouched, patch.editingFiles)) {
       filesChanged = true;
       changed = true;
     }
     if (appendUniqueNormalizedPaths(a.editingFiles, patch.editingFiles)) {
+      filesChanged = true;
+      changed = true;
+    }
+  }
+
+  if (Array.isArray(patch.replaceEditingFiles)) {
+    const next = [];
+    appendUniqueNormalizedPaths(next, patch.replaceEditingFiles);
+    if (JSON.stringify(next) !== JSON.stringify(a.editingFiles)) {
+      a.editingFiles = next;
       filesChanged = true;
       changed = true;
     }

@@ -10,6 +10,7 @@ import {
   resolveEffectiveWorkMode,
 } from "./town-props.js";
 import { drawWorkerBubbleAndFx, drawWorkerSprite } from "./worker-render.js";
+import { privateWorkerName } from "./ui-format.js";
 
 const WALK_SPEED = 155;          // px/s
 const DELIVER_WALK_SPEED = 98;   // gentle readable delivery stroll to Kirby
@@ -220,6 +221,10 @@ export class Worker {
     }
   }
 
+  get displayName() {
+    return this.office?.privacyMode ? privateWorkerName(this.character) : this.name;
+  }
+
   shortActivityLabel(displayMode = this.office?.displayMode || "auto") {
     const effectiveMode = resolveEffectiveWorkMode(this.workMode, displayMode);
     const appLabel = APP_DISPLAY_NAMES[this.sourceApp] || "";
@@ -315,14 +320,14 @@ export class Worker {
     this.history = clean.slice(-MAX_HISTORY_ENTRIES);
   }
 
-  appendProgress(text, now = performance.now()) {
+  appendProgress(text, now = performance.now(), { historyOnly = false } = {}) {
     const clean = String(text || "").replace(/\r/g, "").trim().slice(0, MAX_HISTORY_CHARS);
     if (!clean) return false;
     this.history.push(clean);
     if (this.history.length > MAX_HISTORY_ENTRIES) {
       this.history.splice(0, this.history.length - MAX_HISTORY_ENTRIES);
     }
-    this.lastOutputAt = now;
+    if (!historyOnly) this.lastOutputAt = now;
     return true;
   }
 

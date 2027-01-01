@@ -13,6 +13,8 @@ import os from "node:os";
 import path from "node:path";
 
 import { classifyToolActivity, extractFilePathsFromToolInput } from "../lifecycle-spec.mjs";
+import { drainJsonlTail } from "./jsonl-tail.mjs";
+import { startPolling } from "./io.mjs";
 
 const DEFAULT_CONTEXT_LIMIT = 200000;
 const VALID_TYPES = new Set(["user", "assistant", "system", "progress", "summary"]);
@@ -80,7 +82,7 @@ function scanRootFiles(projectsDir) {
   return results;
 }
 
-function probeClaudeSession(filePath, projectDirName) {
+function probeClaudeSession(filePath, projectDirName, st) {
   let fd;
   try {
     fd = fs.openSync(filePath, "r");
@@ -105,7 +107,6 @@ function probeClaudeSession(filePath, projectDirName) {
     }
 
     if (!valid) return null;
-    const st = fs.statSync(filePath);
     const project = decodeProjectName(projectDirName, cwd);
     return {
       id: sessionId,
@@ -129,46 +130,68 @@ export function createClaudeCodeAdapter({
   store,
   projectsDir = defaultClaudeProjectsDir(),
   pollMs = 900,
+  indexTtlMs = 5000,
+  now = Date.now,
 } = {}) {
   let currentSessionId = null;
   let currentMeta = null;
   let pinned = false;
   let timer = null;
-  const fileOffsets = new Map(); // filePath -> byte offset
-  const fileRemainders = new Map(); // filePath -> partial trailing line
+  const fileOffsets = new Map(); // filePath -> JSONL cursor
+  const metadataByFile = new Map();
+  let indexedSessions = [];
+  let indexedAt = null;
 
-  function listRootSessions() {
-    const files = scanRootFiles(projectsDir);
-    const sessions = [];
-    for (const { file, projectDirName } of files) {
-      const info = probeClaudeSession(file, projectDirName);
-      if (info) {
-        sessions.push({ ...info, active: info.id === currentSessionId });
+  function listRootSessions({ refresh = false } = {}) {
+    const time = now();
+    if (refresh || indexedAt === null || time < indexedAt || time - indexedAt >= indexTtlMs) {
+      const present = new Set();
+      const sessions = [];
+      for (const { file, projectDirName } of scanRootFiles(projectsDir)) {
+        let st;
+        try {
+          st = fs.statSync(file);
+        } catch {
+          continue;
+        }
+        present.add(file);
+        const revision = `${st.dev}:${st.ino}:${st.size}:${st.mtimeMs}:${st.ctimeMs}`;
+        let cached = metadataByFile.get(file);
+        if (!cached || cached.revision !== revision || cached.projectDirName !== projectDirName) {
+          const info = probeClaudeSession(file, projectDirName, st);
+          cached = { revision, projectDirName, info };
+          // Retry failed or incomplete probes on the next discovery.
+          if (info) metadataByFile.set(file, cached);
+          else metadataByFile.delete(file);
+        }
+        if (cached.info) sessions.push(cached.info);
       }
+      for (const file of metadataByFile.keys()) {
+        if (!present.has(file)) metadataByFile.delete(file);
+      }
+      indexedSessions = sessions.sort((a, b) => (b.mtime || 0) - (a.mtime || 0));
+      indexedAt = time;
     }
-    sessions.sort((a, b) => (b.mtime || 0) - (a.mtime || 0));
-    return sessions;
+    return indexedSessions.map((info) => ({ ...info, active: info.id === currentSessionId }));
   }
 
-  function processRecord(rec, agentId, agentName, meta, filePath) {
+  function processRecord(rec, localId, workerId, agentName, meta, filePath) {
     if (!rec || typeof rec !== "object") return;
     if (!VALID_TYPES.has(rec.type) && typeof rec.sessionId !== "string") return;
 
     const project = meta.project || decodeProjectName("", rec.cwd || "");
-    const existing = store.getAgent(agentId);
-    if (!existing) {
-      store.spawnAgent({
-        id: agentId,
-        name: agentName,
-        threadId: meta.id,
-        harness: "claude-code",
-        project,
-        task: agentName,
-        sessionPath: filePath,
-        resumeCommand: `claude --resume ${meta.id}`,
-        tokens: { contextLimit: DEFAULT_CONTEXT_LIMIT },
-      });
-    }
+    const agent = store.findAgentByThreadId(workerId) ?? store.spawnAgent({
+      id: localId,
+      name: agentName,
+      threadId: workerId,
+      harness: "claude-code",
+      project,
+      task: agentName,
+      sessionPath: filePath,
+      resumeCommand: `claude --resume ${meta.id}`,
+      tokens: { contextLimit: DEFAULT_CONTEXT_LIMIT },
+    });
+    const agentId = agent.id;
 
     if (rec.type === "user" && !rec.isMeta) {
       const text = extractTextFromContent(rec.message?.content ?? rec.content);
@@ -220,7 +243,7 @@ export function createClaudeCodeAdapter({
             store.spawnAgent({
               id: subId,
               name: subName,
-              threadId: meta.id,
+              threadId: `tool:${workerId}:${block.id}`,
               harness: "claude-code",
               project,
               task: String(inputObj.prompt || inputObj.description || subName).slice(0, 400),
@@ -236,47 +259,28 @@ export function createClaudeCodeAdapter({
 
     if (rec.type === "system" && rec.subtype === "turn_end") {
       if (rec.error) {
-        store.failAgent(agentId, String(rec.error));
+        store.failAgent(agentId, String(rec.error), Date.parse(rec.timestamp));
       } else {
-        store.completeAgent(agentId, String(rec.summary || "Turn finished"));
+        store.completeAgent(agentId, String(rec.summary || "Turn finished"), Date.parse(rec.timestamp));
       }
     }
   }
 
-  function tailFile(filePath, agentId, agentName, meta) {
-    let st;
+  function tailFile(filePath, localId, workerId, agentName, meta) {
+    let cursor = fileOffsets.get(filePath);
+    if (!cursor) {
+      cursor = {};
+      fileOffsets.set(filePath, cursor);
+    }
+    let lines;
     try {
-      st = fs.statSync(filePath);
+      lines = drainJsonlTail(filePath, cursor, { consumeFinal: false });
     } catch {
       return;
     }
-    const prevOffset = fileOffsets.get(filePath) || 0;
-    const offset = st.size < prevOffset ? 0 : prevOffset;
-    if (st.size === offset) return;
-
-    let fd;
-    try {
-      fd = fs.openSync(filePath, "r");
-      const len = st.size - offset;
-      const buf = Buffer.alloc(len);
-      const read = fs.readSync(fd, buf, 0, len, offset);
-      fileOffsets.set(filePath, offset + read);
-      const chunk = (fileRemainders.get(filePath) || "") + buf.toString("utf8", 0, read);
-      const lines = chunk.split("\n");
-      fileRemainders.set(filePath, lines.pop() || "");
-
-      for (const line of lines) {
-        const trimmed = line.trim();
-        if (!trimmed) continue;
-        const rec = safeParseJson(trimmed);
-        if (rec) processRecord(rec, agentId, agentName, meta, filePath);
-      }
-    } catch {
-      /* ignore transient read errors */
-    } finally {
-      if (fd !== undefined) {
-        try { fs.closeSync(fd); } catch { /* ignore */ }
-      }
+    for (const line of lines) {
+      const rec = safeParseJson(line);
+      if (rec) processRecord(rec, localId, workerId, agentName, meta, filePath);
     }
   }
 
@@ -293,15 +297,16 @@ export function createClaudeCodeAdapter({
   }
 
   function selectRootSession(sessionId) {
-    const sessions = listRootSessions();
-    const target = sessions.find((s) => s.id === sessionId);
+    let target = listRootSessions().find((s) => s.id === sessionId);
+    // Explicit selection may refer to a session created or removed since the last discovery.
+    if (!target || !fs.existsSync(target.file)) {
+      target = listRootSessions({ refresh: true }).find((s) => s.id === sessionId);
+    }
     if (!target) return { ok: false, error: `Claude Code session not found: ${sessionId}` };
     pinned = true;
     currentSessionId = target.id;
     currentMeta = target;
-    fileOffsets.clear();
-    fileRemainders.clear();
-    store.resetSession({
+    fileOffsets.clear();    store.resetSession({
       sessionId: target.id,
       sessionLabel: target.label,
       sessionActive: true,
@@ -315,10 +320,11 @@ export function createClaudeCodeAdapter({
   function pollCurrent() {
     if (!currentMeta) return;
     const rootAgentId = shortId("cc", currentMeta.id);
-    tailFile(currentMeta.file, rootAgentId, currentMeta.project || "Claude Code", currentMeta);
+    tailFile(currentMeta.file, rootAgentId, currentMeta.id, currentMeta.project || "Claude Code", currentMeta);
     for (const subFile of discoverSubagentFiles(currentMeta.file, currentMeta.id)) {
       const subBase = path.basename(subFile, ".jsonl");
-      tailFile(subFile, shortId("cc-sub", subBase), `${currentMeta.project}: ${subBase.slice(-6)}`, currentMeta);
+      const workerId = subBase.replace(/^agent-/, "");
+      tailFile(subFile, shortId("cc-sub", subBase), workerId, `${currentMeta.project}: ${subBase.slice(-6)}`, currentMeta);
     }
   }
 
@@ -329,9 +335,7 @@ export function createClaudeCodeAdapter({
       if (sessions[0].id !== currentSessionId) {
         currentSessionId = sessions[0].id;
         currentMeta = sessions[0];
-        fileOffsets.clear();
-        fileRemainders.clear();
-        store.resetSession({
+        fileOffsets.clear();        store.resetSession({
           sessionId: currentMeta.id,
           sessionLabel: currentMeta.label,
           sessionActive: true,
@@ -345,9 +349,7 @@ export function createClaudeCodeAdapter({
 
   function start() {
     if (timer) return;
-    poll();
-    timer = setInterval(poll, pollMs);
-    if (typeof timer.unref === "function") timer.unref();
+    timer = startPolling(poll, pollMs);
   }
 
   function stop() {

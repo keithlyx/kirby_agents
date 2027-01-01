@@ -12,6 +12,7 @@
  */
 
 import fs from "node:fs";
+import { randomUUID } from "node:crypto";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
@@ -22,44 +23,64 @@ const DEFAULT_REPO_ROOT = path.resolve(__dirname, "..");
 
 const BEGIN_MARKER = "# BEGIN kirby-agents";
 const END_MARKER = "# END kirby-agents";
-const HOOK_SIGNATURE = "kirby-hook.mjs";
-const ANGV_HOOK_SIGNATURE = "hook-entry.mjs";
-
 function isKirbyHookCommand(cmd) {
-  const s = String(cmd || "");
-  return s.includes(HOOK_SIGNATURE) || s.includes(ANGV_HOOK_SIGNATURE);
+  const script = normalizePosix(String(cmd || "")).match(/^node\s+(?:"([^"]+)"|'([^']+)'|(\S+))/);
+  const target = script?.[1] || script?.[2] || script?.[3] || "";
+  return /(?:^|\/)hooks\/kirby-hook\.mjs$|(?:^|\/)plugins\/antigravity\/hook-entry\.mjs$/.test(target);
 }
 
 function normalizePosix(p) {
   return String(p || "").replaceAll("\\", "/");
 }
 
-function backupOnce(filePath, dryRun) {
-  if (dryRun || !fs.existsSync(filePath)) return null;
+function backupOnce(filePath) {
   const bak = `${filePath}.kirby-agents.bak`;
-  if (!fs.existsSync(bak)) {
-    fs.copyFileSync(filePath, bak);
-    return bak;
-  }
-  return null;
-}
-
-function writeFileSafe(filePath, content, dryRun) {
-  if (dryRun) return;
-  fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  backupOnce(filePath, dryRun);
-  const tmp = `${filePath}.kirby-agents-tmp`;
-  fs.writeFileSync(tmp, content, "utf8");
-  fs.renameSync(tmp, filePath);
-}
-
-function readJsonSafe(filePath) {
-  if (!fs.existsSync(filePath)) return {};
   try {
-    const parsed = JSON.parse(fs.readFileSync(filePath, "utf8"));
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
-  } catch {
-    return {};
+    fs.copyFileSync(filePath, bak, fs.constants.COPYFILE_EXCL);
+  } catch (error) {
+    if (error.code !== "EEXIST") throw error;
+  }
+}
+
+function writeFileSafe(filePath, content, original) {
+  if (readConfig(filePath) !== original) {
+    throw new Error(`Config changed during setup: ${filePath}. Re-run the command.`);
+  }
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  if (original !== null) backupOnce(filePath);
+  const tmp = `${filePath}.kirby-agents-${randomUUID()}.tmp`;
+  try {
+    fs.writeFileSync(tmp, content, { encoding: "utf8", flag: "wx" });
+    fs.renameSync(tmp, filePath);
+  } finally {
+    fs.rmSync(tmp, { force: true });
+  }
+}
+
+function readConfig(filePath) {
+  try {
+    return fs.readFileSync(filePath, "utf8");
+  } catch (error) {
+    if (error.code === "ENOENT") return null;
+    throw new Error(`Cannot read config ${filePath}: ${error.message}`, { cause: error });
+  }
+}
+
+function isObject(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function parseConfig(filePath, raw, field, validateField) {
+  if (raw === null) return {};
+  try {
+    const config = JSON.parse(raw.replace(/^\uFEFF/, ""));
+    if (!isObject(config)) throw new Error("Expected a JSON object");
+    if (Object.hasOwn(config, field) && !validateField(config[field])) {
+      throw new Error(`Invalid "${field}" field`);
+    }
+    return config;
+  } catch (error) {
+    throw new Error(`Cannot update config ${filePath}: ${error.message}`, { cause: error });
   }
 }
 
@@ -102,20 +123,17 @@ function buildHookEntries({ hookScript, harness, port, guard }) {
 }
 
 function stripKirbyHooks(existingHooks) {
-  const out = {};
-  if (!existingHooks || typeof existingHooks !== "object") return out;
-  for (const [eventName, groups] of Object.entries(existingHooks)) {
+  const out = { ...existingHooks };
+  for (const [eventName, groups] of Object.entries(out)) {
     if (!Array.isArray(groups)) continue;
-    const filtered = groups
-      .map((group) => {
-        if (!group || typeof group !== "object") return null;
-        if (!Array.isArray(group.hooks)) return group;
-        const inner = group.hooks.filter((h) => !isKirbyHookCommand(h?.command));
-        if (inner.length === 0) return null;
-        return { ...group, hooks: inner };
-      })
-      .filter(Boolean);
+    const filtered = groups.flatMap((group) => {
+      if (!Array.isArray(group?.hooks)) return [group];
+      const inner = group.hooks.filter((h) => !isKirbyHookCommand(h?.command));
+      if (inner.length === group.hooks.length) return [group];
+      return inner.length ? [{ ...group, hooks: inner }] : [];
+    });
     if (filtered.length > 0) out[eventName] = filtered;
+    else if (groups.length > 0) delete out[eventName];
   }
   return out;
 }
@@ -129,26 +147,23 @@ function mergeKirbyHooks(existingHooks, nextKirbyHooks) {
 }
 
 function updateCodexToml(raw, mcpScript, port, remove = false) {
-  const markerRe = new RegExp(`\\n?${BEGIN_MARKER}[\\s\\S]*?${END_MARKER}\\n?`, "g");
-  let cleaned = raw.replace(markerRe, "\n");
-  // Also strip any unmarked [mcp_servers.kirby-agents] table to stay idempotent
-  cleaned = cleaned.replace(/\n?\[mcp_servers\.kirby-agents\][\s\S]*?(?=\n\[|$)/g, "\n");
-  cleaned = cleaned.replace(/\n{3,}/g, "\n\n").trimEnd();
+  const markerRe = new RegExp(`^${BEGIN_MARKER}\\r?\\n[\\s\\S]*?^${END_MARKER}[ \\t]*(?:\\r?\\n|$)`, "gm");
+  const legacyTable = /^[ \t]*\[mcp_servers\.kirby-agents(?:\.[^\]\r\n]+)?\][ \t]*(?:#[^\r\n]*)?(?:\r?\n|$)[\s\S]*?(?=^[ \t]*\[|$(?![\s\S]))/gm;
+  const cleaned = raw.replace(markerRe, "").replace(legacyTable, "");
 
-  if (remove) {
-    return cleaned ? `${cleaned}\n` : "";
-  }
+  if (remove) return cleaned;
 
   const block = [
     BEGIN_MARKER,
     "[mcp_servers.kirby-agents]",
     'command = "node"',
-    `args = ["${normalizePosix(mcpScript)}"]`,
+    `args = [${JSON.stringify(normalizePosix(mcpScript))}]`,
     `env = { KIRBY_AGENTS_PORT = "${port}" }`,
     END_MARKER,
   ].join("\n");
 
-  return cleaned ? `${cleaned}\n\n${block}\n` : `${block}\n`;
+  const separator = !cleaned || /\n\r?\n$/.test(cleaned) ? "" : (cleaned.endsWith("\n") ? "\n" : "\n\n");
+  return `${cleaned}${separator}${block}\n`;
 }
 
 function probeHealth(port) {
@@ -197,54 +212,52 @@ export function runSetup({
   const mcpScript = path.join(repoRoot, "server", "mcp.mjs");
   const hookScript = path.join(repoRoot, "hooks", "kirby-hook.mjs");
   const opencodePluginDir = normalizePosix(path.join(repoRoot, "opencode-plugin"));
-  const changes = [];
+  const writes = [];
+
+  function queueWrite(harness, file, kind, content, original) {
+    writes.push({
+      content,
+      original,
+      change: { harness, file, action: `${remove ? "removed" : "configured"}-${kind}`, dryRun },
+    });
+  }
+
+  function planJson(harness, file, kind, field, validateField, update) {
+    const raw = readConfig(file);
+    if (raw === null && remove) return;
+    const current = parseConfig(file, raw, field, validateField);
+    const next = update(current[field]);
+    if (JSON.stringify(next) === JSON.stringify(current[field] ?? (field === "plugins" ? [] : {}))) return;
+    queueWrite(harness, file, kind, `${JSON.stringify({ ...current, [field]: next }, null, 2)}\n`, raw);
+  }
+
+  function planHooks(harness, hookPath) {
+    planJson(harness, hookPath, "hooks", "hooks",
+      (hooks) => isObject(hooks) && Object.values(hooks).every(Array.isArray),
+      (hooks) => remove
+        ? stripKirbyHooks(hooks)
+        : mergeKirbyHooks(hooks, buildHookEntries({ hookScript, harness, port, guard })));
+  }
 
   // 1. Codex / ChatGPT Desktop (~/.codex/config.toml + hooks.json)
   const codexDir = path.join(homeDir, ".codex");
   if (targets.has("codex") && (explicit || fs.existsSync(codexDir))) {
     const tomlPath = path.join(codexDir, "config.toml");
-    const rawToml = fs.existsSync(tomlPath) ? fs.readFileSync(tomlPath, "utf8") : "";
-    const nextToml = updateCodexToml(rawToml, mcpScript, port, remove);
-    if (nextToml !== rawToml && (!remove || fs.existsSync(tomlPath))) {
-      writeFileSafe(tomlPath, nextToml, dryRun);
-      changes.push({ harness: "codex", file: tomlPath, action: remove ? "removed-mcp" : "configured-mcp", dryRun });
+    const rawToml = readConfig(tomlPath);
+    const nextToml = updateCodexToml(rawToml ?? "", mcpScript, port, remove);
+    if (nextToml !== (rawToml ?? "")) {
+      queueWrite("codex", tomlPath, "mcp", nextToml, rawToml);
     }
 
     if (installHooks || remove) {
-      const hooksPath = path.join(codexDir, "hooks.json");
-      if (!remove || fs.existsSync(hooksPath)) {
-        const current = readJsonSafe(hooksPath);
-        const nextHooks = remove
-          ? stripKirbyHooks(current.hooks)
-          : mergeKirbyHooks(current.hooks, buildHookEntries({ hookScript, harness: "codex", port, guard }));
-        const nextObj = { ...current, hooks: nextHooks };
-        const serialized = JSON.stringify(nextObj, null, 2) + "\n";
-        const prevRaw = fs.existsSync(hooksPath) ? fs.readFileSync(hooksPath, "utf8") : "";
-        if (serialized !== prevRaw) {
-          writeFileSafe(hooksPath, serialized, dryRun);
-          changes.push({ harness: "codex", file: hooksPath, action: remove ? "removed-hooks" : "configured-hooks", dryRun });
-        }
-      }
+      planHooks("codex", path.join(codexDir, "hooks.json"));
     }
   }
 
   // 2. Claude Code (~/.claude/settings.json)
   const claudeDir = path.join(homeDir, ".claude");
   if (targets.has("claude-code") && (explicit || fs.existsSync(claudeDir))) {
-    const settingsPath = path.join(claudeDir, "settings.json");
-    if (!remove || fs.existsSync(settingsPath)) {
-      const current = readJsonSafe(settingsPath);
-      const nextHooks = remove
-        ? stripKirbyHooks(current.hooks)
-        : mergeKirbyHooks(current.hooks, buildHookEntries({ hookScript, harness: "claude-code", port, guard }));
-      const nextObj = { ...current, hooks: nextHooks };
-      const serialized = JSON.stringify(nextObj, null, 2) + "\n";
-      const prevRaw = fs.existsSync(settingsPath) ? fs.readFileSync(settingsPath, "utf8") : "";
-      if (serialized !== prevRaw) {
-        writeFileSafe(settingsPath, serialized, dryRun);
-        changes.push({ harness: "claude-code", file: settingsPath, action: remove ? "removed-hooks" : "configured-hooks", dryRun });
-      }
-    }
+    if (installHooks || remove) planHooks("claude-code", path.join(claudeDir, "settings.json"));
   }
 
   // 3. Antigravity (~/.gemini/antigravity and ~/.gemini/antigravity-cli)
@@ -253,17 +266,13 @@ export function runSetup({
       path.join(homeDir, ".gemini", "antigravity"),
       path.join(homeDir, ".gemini", "antigravity-cli"),
     ];
-    let matchedAny = false;
     const dirsToUpdate = agvCandidates.filter((d) => fs.existsSync(d));
     if (dirsToUpdate.length === 0 && explicit) {
       dirsToUpdate.push(agvCandidates[0]);
     }
     for (const dir of dirsToUpdate) {
-      matchedAny = true;
-      const mcpPath = path.join(dir, "mcp_config.json");
-      if (!remove || fs.existsSync(mcpPath)) {
-        const current = readJsonSafe(mcpPath);
-        const servers = { ...(current.mcpServers && typeof current.mcpServers === "object" ? current.mcpServers : {}) };
+      planJson("antigravity", path.join(dir, "mcp_config.json"), "mcp", "mcpServers", isObject, (current) => {
+        const servers = { ...current };
         if (remove) {
           delete servers["kirby-agents"];
         } else {
@@ -273,58 +282,31 @@ export function runSetup({
             env: { KIRBY_AGENTS_PORT: String(port) },
           };
         }
-        const serialized = JSON.stringify({ ...current, mcpServers: servers }, null, 2) + "\n";
-        const prevRaw = fs.existsSync(mcpPath) ? fs.readFileSync(mcpPath, "utf8") : "";
-        if (serialized !== prevRaw) {
-          writeFileSafe(mcpPath, serialized, dryRun);
-          changes.push({ harness: "antigravity", file: mcpPath, action: remove ? "removed-mcp" : "configured-mcp", dryRun });
-        }
-      }
+        return servers;
+      });
 
       if (installHooks || remove) {
-        const hooksPath = path.join(dir, "hooks.json");
-        if (!remove || fs.existsSync(hooksPath)) {
-          const current = readJsonSafe(hooksPath);
-          const nextHooks = remove
-            ? stripKirbyHooks(current.hooks)
-            : mergeKirbyHooks(current.hooks, buildHookEntries({ hookScript, harness: "antigravity", port, guard }));
-          const serialized = JSON.stringify({ ...current, hooks: nextHooks }, null, 2) + "\n";
-          const prevRaw = fs.existsSync(hooksPath) ? fs.readFileSync(hooksPath, "utf8") : "";
-          if (serialized !== prevRaw) {
-            writeFileSafe(hooksPath, serialized, dryRun);
-            changes.push({ harness: "antigravity", file: hooksPath, action: remove ? "removed-hooks" : "configured-hooks", dryRun });
-          }
-        }
+        planHooks("antigravity", path.join(dir, "hooks.json"));
       }
     }
-    void matchedAny;
   }
 
   // 4. OpenCode (~/.config/opencode/opencode.json)
   const opencodeDir = path.join(homeDir, ".config", "opencode");
   if (targets.has("opencode") && (explicit || fs.existsSync(opencodeDir))) {
-    const ocPath = path.join(opencodeDir, "opencode.json");
-    if (!remove || fs.existsSync(ocPath)) {
-      const current = readJsonSafe(ocPath);
-      const list = Array.isArray(current.plugins) ? [...current.plugins] : [];
-      let nextList;
-      if (remove) {
-        nextList = list.filter((p) => !String(p || "").includes("opencode-plugin") && !String(p || "").includes("opencode-kirby-agents"));
-      } else {
-        const already = list.some((p) => normalizePosix(p) === opencodePluginDir);
-        nextList = already ? list : [...list, opencodePluginDir];
-      }
-      const nextObj = { ...current, plugins: nextList };
-      const serialized = JSON.stringify(nextObj, null, 2) + "\n";
-      const prevRaw = fs.existsSync(ocPath) ? fs.readFileSync(ocPath, "utf8") : "";
-      if (serialized !== prevRaw) {
-        writeFileSafe(ocPath, serialized, dryRun);
-        changes.push({ harness: "opencode", file: ocPath, action: remove ? "removed-plugin" : "configured-plugin", dryRun });
-      }
-    }
+    planJson("opencode", path.join(opencodeDir, "opencode.json"), "plugin", "plugins", Array.isArray, (list = []) => {
+      const isInstalledPath = (entry) => typeof entry === "string" && normalizePosix(entry) === opencodePluginDir;
+      if (remove) return list.filter((entry) => !isInstalledPath(entry) && entry !== "opencode-kirby-agents");
+      return list.some(isInstalledPath) ? list : [...list, opencodePluginDir];
+    });
   }
 
-  return { ok: true, action, dryRun, changes };
+  if (!dryRun) {
+    for (const { content, change, original } of writes) {
+      writeFileSafe(change.file, content, original);
+    }
+  }
+  return { ok: true, action, dryRun, changes: writes.map(({ change }) => change) };
 }
 
 export async function runDoctor({
@@ -343,8 +325,26 @@ export async function runDoctor({
   const ocDir = path.join(homeDir, ".config", "opencode");
 
   const hasKirbyToml = (p) => fs.existsSync(p) && fs.readFileSync(p, "utf8").includes("[mcp_servers.kirby-agents]");
-  const hasKirbyHooks = (p) => fs.existsSync(p) && isKirbyHookCommand(fs.readFileSync(p, "utf8"));
-  const hasKirbyPlugin = (p) => fs.existsSync(p) && fs.readFileSync(p, "utf8").includes("opencode-plugin");
+  function hasKirbyHooks(file) {
+    try {
+      const { hooks = {} } = parseConfig(file, readConfig(file), "hooks", isObject);
+      return Object.values(hooks).some((groups) => Array.isArray(groups) && groups.some(
+        (group) => Array.isArray(group?.hooks) && group.hooks.some((entry) => isKirbyHookCommand(entry?.command)),
+      ));
+    } catch {
+      return false;
+    }
+  }
+  function hasKirbyPlugin(file) {
+    try {
+      const { plugins = [] } = parseConfig(file, readConfig(file), "plugins", Array.isArray);
+      const installedPath = normalizePosix(path.join(repoRoot, "opencode-plugin"));
+      return plugins.some((entry) => entry === "opencode-kirby-agents" ||
+        (typeof entry === "string" && normalizePosix(entry) === installedPath));
+    } catch {
+      return false;
+    }
+  }
 
   const health = await probeHealth(port);
   return {
