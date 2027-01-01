@@ -23,6 +23,14 @@ export function emptyTokens(contextLimit = 128000) {
   return { input: 0, output: 0, cached: 0, total: 0, contextLimit, estimated: false };
 }
 
+// Model identifiers come from harness metadata. Ignore malformed values and
+// never derive an identifier from an agent name or a requested agent type.
+export function normalizeModel(value) {
+  if (typeof value !== "string") return null;
+  const model = value.trim();
+  return model.length <= 120 && /^[a-z0-9][a-z0-9._:/@+-]*$/i.test(model) ? model : null;
+}
+
 // Session IDs are opaque selection keys. Labels, paths and project names may
 // contain prompts or workspace details, so only the former remain public.
 export function serializeSessionMeta(meta, { redact = false } = {}) {
@@ -269,6 +277,7 @@ export function createStoreSerializers(redact) {
       state: a.state,
       activity: a.activity,
       harness: a.harness,
+      model: redact ? null : a.model || null,
       workMode: a.workMode || "swe",
       parcelKind: a.parcelKind || "code",
       sourceApp: maybeText(a.sourceApp || ""),
@@ -334,6 +343,11 @@ export function applyTelemetryPatch(a, patch) {
   }
   if (patch.harness && HARNESS_NAME_SET.has(patch.harness) && patch.harness !== a.harness) {
     a.harness = patch.harness;
+    changed = true;
+  }
+  const model = normalizeModel(patch.model);
+  if (model && model !== a.model) {
+    a.model = model;
     changed = true;
   }
   if (patch.project !== undefined) {

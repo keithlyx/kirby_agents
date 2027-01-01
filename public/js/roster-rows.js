@@ -7,6 +7,7 @@ import {
   formatCharacterBadge,
   formatDuration,
   formatHarnessLabel,
+  formatModelName,
   formatTokensCompact,
   getActivityMeta,
   getParcelMeta,
@@ -55,6 +56,9 @@ export function createRosterRow(ctrl, worker) {
     const harnessEl = document.createElement("span");
     harnessEl.className = "harness-chip";
 
+    const modelEl = document.createElement("span");
+    modelEl.className = "model-chip";
+
     const projectEl = document.createElement("span");
     projectEl.className = "project-chip hidden";
 
@@ -65,7 +69,7 @@ export function createRosterRow(ctrl, worker) {
     const activityEl = document.createElement("span");
     activityEl.className = "activity-chip";
 
-    metaLine.append(charEl, harnessEl, projectEl, approvalEl, activityEl);
+    metaLine.append(charEl, harnessEl, modelEl, projectEl, approvalEl, activityEl);
 
     const snippetEl = document.createElement("span");
     snippetEl.className = "roster-snippet";
@@ -106,6 +110,7 @@ export function createRosterRow(ctrl, worker) {
       nameEl,
       charEl,
       harnessEl,
+      modelEl,
       projectEl,
       approvalEl,
       activityEl,
@@ -143,6 +148,10 @@ export function updateRosterRow(ctrl, entry, worker) {
     const harnessClass = `harness-chip harness-${String(worker.harness || "codex").toLowerCase()}`;
     if (entry.harnessEl.textContent !== harnessLabel) entry.harnessEl.textContent = harnessLabel;
     if (entry.harnessEl.className !== harnessClass) entry.harnessEl.className = harnessClass;
+
+    const modelLabel = `Model: ${formatModelName(worker.model, ctrl.privacyMode)}`;
+    if (entry.modelEl.textContent !== modelLabel) entry.modelEl.textContent = modelLabel;
+    entry.modelEl.title = modelLabel;
 
     if (worker.project && !ctrl.privacyMode) {
       if (entry.projectEl.textContent !== worker.project) entry.projectEl.textContent = worker.project;

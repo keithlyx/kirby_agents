@@ -343,7 +343,7 @@ export function createEventStream({
         if (msg.character) w.updateCharacter(msg.character);
         if (msg.activity) w.activity = String(msg.activity);
         if (msg.completedAt !== undefined) w.completedAt = msg.completedAt;
-        if (msg.reason) w.lastError = String(msg.reason);
+        if (msg.reason !== undefined) w.lastError = String(msg.reason || "");
         if (msg.summary || msg.text || msg.reason) {
           w.setText(msg.summary || msg.text || msg.reason, now);
         }

@@ -170,6 +170,9 @@ export function createAntigravityAdapter({
     if (!rec || typeof rec !== "object" || typeof rec.step_index !== "number") return;
 
     const agent = ensureRootAgent(info);
+    if (rec.type === "PLANNER_RESPONSE" && rec.model) {
+      store.updateAgentTelemetry(agent.id, { model: rec.model });
+    }
     const ts = rec.created_at ? new Date(rec.created_at).getTime() : Date.now();
     const recordAt = Number.isFinite(ts) ? ts : Date.now();
     const truncated = Array.isArray(rec.truncated_fields) && rec.truncated_fields.length > 0;

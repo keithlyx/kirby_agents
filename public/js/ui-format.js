@@ -86,6 +86,11 @@ export function formatHarnessLabel(harness) {
   return HARNESS_LABELS[key] || key;
 }
 
+export function formatModelName(model, privacyMode = false) {
+  if (privacyMode) return "Hidden in Meeting Mode";
+  return typeof model === "string" && model.trim() ? model.trim() : "Unknown";
+}
+
 export function formatTokensCompact(n) {
   const num = Number(n) || 0;
   if (num >= 1000000) return `${(num / 1000000).toFixed(1)}M`;

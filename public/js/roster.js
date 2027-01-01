@@ -66,6 +66,7 @@ export class RosterController {
     this.drawerCharacterEl = document.getElementById("drawer-character");
     this.drawerParcelEl = document.getElementById("drawer-parcel");
     this.drawerHarnessEl = document.getElementById("drawer-harness");
+    this.drawerModelEl = document.getElementById("drawer-model");
     this.drawerStatusEl = document.getElementById("drawer-status");
     this.drawerActivityEl = document.getElementById("drawer-activity");
     this.drawerElapsedEl = document.getElementById("drawer-elapsed");
@@ -74,6 +75,7 @@ export class RosterController {
     this.drawerCtxBarEl = document.getElementById("drawer-ctx-bar");
     this.drawerCtxFillEl = document.getElementById("drawer-ctx-fill");
     this.drawerToolEl = document.getElementById("drawer-tool");
+    this.drawerFailureEl = document.getElementById("drawer-failure");
     this.drawerLinksSectionEl = document.getElementById("drawer-links-section");
     this.drawerLinksCountEl = document.getElementById("drawer-links-count");
     this.drawerLinksEl = document.getElementById("drawer-links");

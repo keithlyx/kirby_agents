@@ -87,6 +87,7 @@ export function createLiveIngestion(store) {
         store.updateAgentTelemetry(agent.id, {
           sessionPath: agent.sessionPath || opts.sessionPath,
           resumeCommand: agent.resumeCommand || opts.resumeCommand,
+          model: opts.model,
         }, { forceBroadcast: true, touchActivity: false });
       }
       return agent;
@@ -128,8 +129,8 @@ export function createLiveIngestion(store) {
       }
       if (!hasHook) return store.updateAgentTelemetry(agent.id, { ...patch, tokens }, options);
 
-      const { files, links, sessionPath, resumeCommand } = patch;
-      return store.updateAgentTelemetry(agent.id, { tokens, files, links, sessionPath, resumeCommand }, {
+      const { files, links, sessionPath, resumeCommand, model } = patch;
+      return store.updateAgentTelemetry(agent.id, { tokens, files, links, sessionPath, resumeCommand, model }, {
         ...options,
         forceBroadcast: true,
         touchActivity: false,

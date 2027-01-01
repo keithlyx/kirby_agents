@@ -119,6 +119,10 @@ export function createOpenCodeAdapter({
     const msgTime = Number(msg.time?.completed || msg.time?.created || msg.time_created);
     const recordAt = Number.isFinite(msgTime) ? msgTime : Date.now();
 
+    if (msg.role === "assistant" && msg.modelID) {
+      store.updateAgentTelemetry(agent.id, { model: msg.modelID }, { now: recordAt });
+    }
+
     if (msg.role === "user") {
       const userText = parts
         .filter((p) => p && p.type === "text" && typeof p.text === "string")

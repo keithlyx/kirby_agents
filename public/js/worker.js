@@ -51,6 +51,7 @@ export class Worker {
     // Practical telemetry fields
     this.activity = "thinking";
     this.harness = "codex";
+    this.model = null;
     this.workMode = "swe";
     this.parcelKind = "code";
     this.sourceApp = "";
@@ -335,6 +336,7 @@ export class Worker {
     if (!data || typeof data !== "object") return;
     if (data.activity) this.activity = String(data.activity);
     if (data.harness) this.harness = String(data.harness);
+    if (data.model !== undefined) this.model = typeof data.model === "string" ? data.model : null;
     if (data.workMode === "knowledge" || data.workMode === "swe") this.workMode = data.workMode;
     if (typeof data.parcelKind === "string" && data.parcelKind) this.parcelKind = data.parcelKind;
     if (data.sourceApp !== undefined) this.sourceApp = String(data.sourceApp || "");

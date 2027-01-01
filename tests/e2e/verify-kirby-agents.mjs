@@ -41,6 +41,7 @@ async function runLiveSourcesScenario(cdp) {
       body: JSON.stringify({
         hook_event_name: "PermissionRequest",
         harness: "codex",
+        model: "gpt-6-luna",
         session_id: rootId,
         agent_id: workerId,
         tool_input: { description: "Approve live fixture" },
@@ -128,6 +129,31 @@ async function runLiveSourcesScenario(cdp) {
       return window.__officeDebug().agents.map(agent => agent.name);
     })()`);
     assert.ok(afterDelayedSnapshot.includes("builder"), "An older HTTP snapshot cannot replace the live town");
+    const stopped = await fetch(`${srv.url}/api/events`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        hook_event_name: "SubagentStop", harness: "codex", session_id: rootId,
+        agent_id: workerId, error: "interrupted",
+      }),
+    });
+    assert.equal(stopped.status, 200);
+    await cdp.evaluate("document.querySelector('#roster-toggle').click()");
+    const row = `[...document.querySelectorAll('.roster-row')].find(row => row.dataset.agentId === ${JSON.stringify(agentId)})`;
+    await cdp.waitFor(`${worker}?.state === 'failed' && ${row}?.querySelector('.model-chip')?.textContent.includes('gpt-6-luna')`, "Roster shows the reported model");
+    await cdp.evaluate(`${row}.click()`);
+    await cdp.waitFor(
+      "document.querySelector('#drawer-model')?.textContent === 'gpt-6-luna' && " +
+      "document.querySelector('#drawer-failure')?.textContent.includes('interrupted')",
+      "Drawer shows model and interruption reason"
+    );
+    await cdp.screenshot(path.join(ARTIFACT_DIR, "model-and-interruption.png"));
+    await cdp.evaluate("document.querySelector('#privacy-toggle').click()");
+    await cdp.waitFor(
+      "document.querySelector('#drawer-model')?.textContent.includes('Hidden') && " +
+      "document.querySelector('#drawer-failure')?.classList.contains('hidden')",
+      "Meeting Mode hides model and failure details"
+    );
     const debug = await collectAndVerifyUiInvariants(cdp);
     assert.equal(cdp.errors.length, 0, cdp.errors.join("\n"));
     await cdp.screenshot(path.join(ARTIFACT_DIR, "live-hook-fallback.png"));

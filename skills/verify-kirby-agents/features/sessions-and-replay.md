@@ -6,6 +6,7 @@
 - Hook-fed workers keep their identity, approval state, and deliveries when the selected transcript changes. Matching transcripts can add history and source metadata to the same worker. All-Town removes transcript-only workers when their source leaves the town.
 - Interactive replay toolbar (`#replay-controls`: Pause/Resume toggle `#replay-toggle`, speed selector `#replay-speed`) backed by `POST /api/replay`.
 - Stall watchdog transitions inactive `working` agents to `stalled` and recovers them to `working` on new output.
+- Codex `task_started` reopens a worker for a new turn. Late terminal events from an earlier turn are ignored, and a parent interruption does not fail unrelated child turns. An explicit interruption of the current turn remains a failure with its reported reason.
 
 ## How a User Reaches It
 - Start with `--replay <rollout.jsonl> --speed 20` to reveal `#replay-controls`.

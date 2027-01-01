@@ -28,6 +28,7 @@ import {
   createStoreSerializers,
   emptyTokens,
   mergeArtifactLinks,
+  normalizeModel,
   rememberFileHistory,
   serializeReplayMeta,
 } from "./store-helpers.mjs";
@@ -57,6 +58,7 @@ import {
  *   state: AgentServerState,
  *   activity: AgentActivity,
  *   harness: AgentHarness,
+ *   model: string | null,
  *   workMode: AgentWorkMode,
  *   parcelKind: ParcelKind,
  *   sourceApp: string,
@@ -255,6 +257,7 @@ export function createSessionStore({
     state = "working",
     activity = "thinking",
     harness = "codex",
+    model = null,
     workMode = "",
     parcelKind = "",
     sourceApp = "",
@@ -320,6 +323,7 @@ export function createSessionStore({
       state,
       activity: safeActivity,
       harness: safeHarness,
+      model: normalizeModel(model),
       workMode: safeWorkMode,
       parcelKind: safeParcelKind,
       sourceApp: safeSourceApp,
@@ -359,6 +363,7 @@ export function createSessionStore({
   function updateAgentTelemetry(id, patch = {}, { forceBroadcast = false, now = Date.now(), touchActivity = true } = {}) {
     const a = agents.get(id);
     if (!a || !patch || typeof patch !== "object") return false;
+    const previousModel = a.model;
     const { changed, approvalRose, filesChanged, linksChanged } = applyTelemetryPatch(a, patch);
 
     if (!changed) return false;
@@ -382,12 +387,13 @@ export function createSessionStore({
     }
 
     const lastPush = lastTelemetryPush.get(a.id) ?? -Infinity;
-    if (forceBroadcast || filesChanged || linksChanged || approvalRose || now - lastPush >= 250) {
+    if (forceBroadcast || previousModel !== a.model || filesChanged || linksChanged || approvalRose || now - lastPush >= 250) {
       lastTelemetryPush.set(a.id, now);
       broadcast("telemetry", {
         id: a.id,
         activity: a.activity,
         harness: a.harness,
+        model: redact ? null : a.model,
         workMode: a.workMode,
         parcelKind: a.parcelKind,
         sourceApp: maybeText(a.sourceApp),
@@ -575,8 +581,9 @@ export function createSessionStore({
     a.needsApproval = false;
     a.approvalPrompt = "";
     a.completedAt = null;
+    a.lastError = "";
     a.lastActivityAt = Date.now();
-    broadcast("state", { id: a.id, state: "recalled", activity: "thinking" });
+    broadcast("state", { id: a.id, state: "recalled", activity: "thinking", reason: "", completedAt: null });
     return true;
   }
 

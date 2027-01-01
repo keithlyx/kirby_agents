@@ -204,6 +204,7 @@ export function createClaudeCodeAdapter({
 
     if (rec.type === "assistant") {
       const msg = rec.message && typeof rec.message === "object" ? rec.message : rec;
+      if (msg.model) store.updateAgentTelemetry(agentId, { model: msg.model });
       const usage = msg.usage;
       if (usage && typeof usage === "object") {
         const input = Number(usage.input_tokens || 0);

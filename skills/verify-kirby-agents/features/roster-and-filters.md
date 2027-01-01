@@ -2,6 +2,7 @@
 
 ## What Exists
 - Searchable, filterable `#agent-roster` with keyed DOM reconciliation sorted deterministically by attention priority and cast slot.
+- Each row shows a `Model:` chip with the reported model or `Unknown` when no model was reported. Meeting Mode replaces the model value with `Hidden in Meeting Mode`.
 - Status filter pills (`[data-filter="all|attention|working|completed|failed|stalled"]`) and search input (`#roster-search`), collapsing into a horizontally scrollable strip on narrow screens (`<= 600px`).
 - Dynamic `#layout-toggle` (`Auto` → `Stage` → `Grid`, persisted in `localStorage`) and draggable / keyboard-accessible `#split-resizer` (`ArrowLeft`/`ArrowRight`, double-click reset, persisted width `250px`–`56vw`).
 - Container queries (`@container roster (max-width: 300px)`) and responsive stacking across `320px`–`1920px` with non-color status signifiers and segmented pixel HP bars.
@@ -23,3 +24,4 @@ node scripts/verify-cli.mjs invariants --agents 30 --viewports 1920x1080,1440x93
 - **Filter state mismatch:** when `activeFilter === "all"` and `searchQuery === ""`, `rosterCount` must strictly equal `agentCount`.
 - **Grid card wrapping:** narrow `minmax()` values near `265px` can cause uneven `.activity-chip` wrapping; verify `kirby-agents-30-grid.png` and `kirby-agents-30-tablet.png`.
 - **Empty search result:** searching a non-matching token (`zzzz-no-match`) must render cleanly without throwing or desyncing keyed rows when cleared.
+- **Model updates:** verify a later telemetry value replaces the chip, a null value returns it to `Unknown`, and toggling Meeting Mode clears the value and tooltip. Run `node --test tests/unit/model-ui.test.mjs`.

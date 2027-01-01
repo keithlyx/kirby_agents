@@ -2,6 +2,8 @@
 
 ## What Exists
 - Slide-over `#drawer` displaying portrait (`#drawer-portrait`), agent name (`#drawer-name`), character badge (`#drawer-character`), status pill, task prompt (`#drawer-task`), and streaming output history (`#drawer-history`, capped at 200 entries / 2400 chars).
+- The Model telemetry field (`#drawer-model`) shows the reported model, `Unknown` when unavailable, and `Hidden in Meeting Mode` while privacy is enabled. Values are rendered as text.
+- Failed workers show their reported reason in `#drawer-failure`. Meeting Mode hides and clears the reason, and the field disappears when the worker leaves a failure state.
 - Strictly XSS-safe (`textContent` only; enforced statically by `scripts/check-guardrails.mjs`).
 
 ## How a User Reaches It
