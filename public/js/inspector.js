@@ -230,6 +230,10 @@ export function renderAgentDrawer(ctrl, worker) {
     if (ctrl.copyResumeBtn) {
       ctrl.copyResumeBtn.classList.toggle("hidden", ctrl.privacyMode || !(showTech && (worker.resumeCommand || worker.sessionPath)));
     }
+    if (ctrl.dismissAgentBtn) {
+      const dismissible = ["stalled", "failed", "failed_back", "failed_idle"].includes(worker.state) || worker.isWaitingForInput();
+      ctrl.dismissAgentBtn.classList.toggle("hidden", !dismissible);
+    }
     if (ctrl.drawerTechToggleBtn) {
       ctrl.drawerTechToggleBtn.classList.toggle("hidden", ctrl.privacyMode || !isKnowledge);
       ctrl.drawerTechToggleBtn.setAttribute("aria-pressed", String(showTech));

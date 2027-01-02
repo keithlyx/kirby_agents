@@ -154,6 +154,27 @@ export function copyText(text, btnEl, defaultLabel) {
   }
 }
 
+export const EDITOR_SCHEMES = Object.freeze(["vscode", "cursor", "windsurf", "copy"]);
+
+export function buildEditorFileUrl(filePath, scheme = "vscode") {
+  const cleanScheme = String(scheme || "vscode").trim().toLowerCase();
+  if (!["vscode", "cursor", "windsurf"].includes(cleanScheme)) return "";
+  if (typeof filePath !== "string") return "";
+  const raw = filePath.trim();
+  if (!raw || raw.includes("[redacted]") || /[\r\n\0]/.test(raw)) return "";
+  const isWindowsAbs = /^[A-Za-z]:[\\/]/.test(raw);
+  const isPosixAbs = raw.startsWith("/");
+  if (!isWindowsAbs && !isPosixAbs) return "";
+
+  const normalized = raw.replaceAll("\\", "/").replace(/^\/+/, "");
+  const parts = normalized.split("/").filter(Boolean);
+  if (parts.length === 0) return "";
+  const encoded = parts
+    .map((part, idx) => (idx === 0 && isWindowsAbs && /^[A-Za-z]:$/.test(part) ? part : encodeURIComponent(part)))
+    .join("/");
+  return `${cleanScheme}://file/${encoded}`;
+}
+
 export function postToIdeHost(msg) {
   try {
     if (window.parent && window.parent !== window) {
