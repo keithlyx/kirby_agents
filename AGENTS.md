@@ -2,7 +2,7 @@
 
 ## Delegation and verification
 
-- When a task contains independent work, the root agent must delegate it to GPT-6 Luna subagents using model ID `gpt-6-luna`. Dispatch independent assignments in parallel and give agents separate file ownership when they edit. The root agent owns integration and final verification. If the requested model or delegation is unavailable, report the limitation and continue with the work that can proceed.
+- When a task contains independent work, the root agent must delegate it to GPT-6 Luna subagents using model ID `gpt-6-luna` in Codex, or Gemini Helium (`Gemini Helium (High)` / `Gemini Helium (Medium)`) in Antigravity. Dispatch independent assignments in parallel and give agents separate file ownership when they edit. The root agent owns integration and final verification. If the requested model or delegation is unavailable, report the limitation and continue with the work that can proceed.
 - Before dispatch, put a concrete acceptance check in each agent's brief. State the expected behavior or deliverable, how to check it, and what evidence to return. For a code change, name the test, command, or user flow and its expected outcome. For research or review, specify the question and require source locations or a reproduction for each finding.
 - Before calling the task done, the root agent must check each result against its acceptance criteria, inspect the integrated diff, and verify the assembled work. For browser behavior, use the relevant feature map and run the app with the [Kirby verification skill](skills/verify-kirby-agents/SKILL.md). Report the checks and outcomes, including anything that could not be verified.
 
