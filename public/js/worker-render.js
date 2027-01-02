@@ -10,6 +10,7 @@ import {
   drawWorkCue,
   resolveEffectiveWorkMode,
 } from "./town-props.js";
+import { drawActorTreatFx, getTreatHopOffset, isTreatHopping } from "./treats.js";
 
 export function drawWorkerMicroTag(ctx, worker, cx, yTop) {
     ctx.save();
@@ -105,6 +106,13 @@ export function drawWorkerSprite(ctx, worker, now, isHighlighted = false, celebr
       }
     }
 
+    if (worker.treatFx) {
+      dy += getTreatHopOffset(worker.treatFx, now, reduced);
+      if (!walking && worker.state !== "celebrating" && isTreatHopping(worker.treatFx, now)) {
+        frame = FRAMES.CELEBRATE_HOP;
+      }
+    }
+
     // Subtle trailing golden pixel star glints while carrying a delivery to Kirby
     if (worker.state === "delivering" && !reduced) {
       ctx.save();
@@ -185,6 +193,11 @@ export function drawWorkerSprite(ctx, worker, now, isHighlighted = false, celebr
         drawStarShape(ctx, sp.x, sp.y, sp.size, sp.size * 0.45, sp.color);
         ctx.restore();
       }
+    }
+
+    // Client-side Kirby treat toss / floating icon reaction
+    if (worker.treatFx) {
+      drawActorTreatFx(ctx, worker.treatFx, pos.x, pos.y - 40, now);
     }
 }
 

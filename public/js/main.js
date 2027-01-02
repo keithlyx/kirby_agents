@@ -209,6 +209,7 @@ function boot() {
 
   /** @type {(kind: string, message: string) => void} */
   let showToast = () => {};
+  const chimes = createChimePlayer();
   const roster = new RosterController(office, {
     displayMode,
     privacyMode: userPrivacyMode,
@@ -218,6 +219,13 @@ function boot() {
         setRosterOpen(false);
       }
     },
+    onTreatWorker(agentId, kind) {
+      const w = office.get(agentId);
+      if (!w) return;
+      w.giveTreat(kind || "coffee", performance.now());
+      focusWorkerIfOffscreen(agentId);
+      chimes.play("treat");
+    },
     onNotify(kind, message) {
       showToast(kind, message);
     },
@@ -226,7 +234,6 @@ function boot() {
     roster.openDrawer(agentId, { moveFocus: true });
   });
 
-  const chimes = createChimePlayer();
   initSplitResizer(splitResizerEl);
   initSoundToggle(soundToggleBtn, soundLabelEl, chimes);
   const sendDesktopNotification = createDesktopNotifier(
@@ -243,6 +250,7 @@ function boot() {
     roster,
     getDisplayMode: () => displayMode,
     elements: hudElements,
+    chimes,
   });
 
   function isPrivacyActive() {

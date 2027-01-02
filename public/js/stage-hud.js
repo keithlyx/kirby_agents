@@ -2,8 +2,9 @@
 
 import { LAYOUT } from "./sprites.js";
 import { getStatusMeta, resolveEffectiveWorkMode } from "./roster.js";
+import { pickRandomTreat } from "./treats.js";
 
-export function createStageHud({ canvas, stageWrapEl, office, camera, roster, getDisplayMode, elements }) {
+export function createStageHud({ canvas, stageWrapEl, office, camera, roster, getDisplayMode, elements, chimes }) {
   const {
     hoverTipEl,
     hoverTipNameEl,
@@ -233,6 +234,8 @@ export function createStageHud({ canvas, stageWrapEl, office, camera, roster, ge
       const hit = office.hitTestWorker(pt.x, pt.y);
       if (hit) {
         hideHoverTip();
+        hit.giveTreat(pickRandomTreat(), performance.now());
+        chimes?.play("treat");
         roster.openDrawer(hit.id, { moveFocus: true });
       } else if (office.hitTestPavilion(pt.x, pt.y)) {
         hideHoverTip();
@@ -247,6 +250,26 @@ export function createStageHud({ canvas, stageWrapEl, office, camera, roster, ge
   canvas.addEventListener("pointerup", (ev) => finishPointer(ev, true));
   canvas.addEventListener("pointercancel", (ev) => finishPointer(ev, false));
   canvas.addEventListener("lostpointercapture", (ev) => finishPointer(ev, false));
+
+  canvas.addEventListener("contextmenu", (ev) => {
+    const sp = pointerScreenPoint(ev);
+    if (!sp) return;
+    const pt = camera.screenToWorld(sp.sx, sp.sy);
+    const hit = office.hitTestWorker(pt.x, pt.y);
+    if (hit) {
+      ev.preventDefault();
+      hideHoverTip();
+      hit.giveTreat(pickRandomTreat(), performance.now());
+      chimes?.play("treat");
+      return;
+    }
+    if (office.hitTestPavilion(pt.x, pt.y)) {
+      ev.preventDefault();
+      hideHoverTip();
+      office.coordinator.giveTreat(pickRandomTreat(), performance.now());
+      chimes?.play("treat");
+    }
+  });
 
   canvas.addEventListener("pointerleave", () => {
     if (!dragState) {
