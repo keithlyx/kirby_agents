@@ -1,24 +1,24 @@
 # Kirby Agents — Canonical 39-Sprite Cast Roster & Research
 
-> **Target Capacity:** **30 distinct worker permutations** (+ **Kirby** at Kirby's Warp Star Pavilion = **31 core sprites**), prioritizing **24 canonical Kirby characters first**, then **6 primary Kirby color variants** (slots 25–30), plus **8 extended Spray Paint Kirby overflow palettes** (slots 31–38+) for mega-swarms (**39 total sprites**).
-> **Repository Visibility:** `keithlyx/kirby_agents` is maintained as a **private repository**, so all bundled procedural sprites use canonical Kirby character names and slugs directly.
+> **Target Capacity:** **30 distinct worker permutations** (+ **Kirby** at Kirby's Warp Star Pavilion = **31 core sprites**), prioritizing **24 distinct characters first**, then **6 primary Kirby color variants** (slots 25–30), plus **8 extended Spray Paint Kirby overflow palettes** (slots 31–38+) for larger runs (**39 total sprites**).  
+> **Assets:** All bundled sprites are procedurally generated for personal and educational use. See [README.md](../README.md) for the non-commercial notice.
 
 ---
 
-## 1. Roster Research & Procedural Art Pipeline Summary
+## 1. Roster Notes & Art Pipeline
 
-### A. Canonical Roster Sources
-Combining modern and classic Kirby rosters provides well over 24 instantly recognizable, silhouette-distinct characters before introducing a single color variant:
+### A. Character Sources
+Combining modern and classic Kirby rosters gives 24 distinct silhouettes before adding color variants:
 - ***Kirby Air Riders* (Switch 2, Nov 2025):** Kirby, Bandana Waddle Dee, Waddle Dee, King Dedede, Meta Knight, Magolor, Gooey, Susie, Daroach, Marx, Taranza, Chef Kawasaki, Waddle Doo, Cappy, Rocky, Rick, Knuckle Joe, Starman, Scarfy, Lololo & Lalala, and Noir Dedede.
 - ***Kirby Star Allies* Dream Friends + *Forgotten Land* + Classics:** Elfilin (*Forgotten Land*), Animal Friends (**Rick, Kine, Coo**), **Adeleine & Ribbon**, and **Chilly**.
-- **Canonical Kirby Color Variants (*Return to Dream Land Deluxe*, *Dream Course*, *Amazing Mirror*, *Squeak Squad*):**
-  - Modern 4-player standard: **Pink Kirby** (Coordinator), **Keeby / Yellow Kirby**, **Ocean Blue Kirby**, **Emerald Mint Kirby**, plus **Grape Lavender Kirby**, **Cherry Red Kirby**, and **Shadow Kirby**.
-  - *Amazing Mirror* & *Squeak Squad* Spray Paint Kirbys (Extended Overflow): **Snow Kirby**, **Orange Kirby**, **Chocolate Kirby**, **Chalk Kirby**, **Citrus Kirby**, **Sapphire Kirby**, **Ivory Kirby**, and **Cherry-Mint Kirby**.
+- **Color Variants (*Return to Dream Land Deluxe*, *Dream Course*, *Amazing Mirror*, *Squeak Squad*):**
+  - Primary set: **Pink Kirby** (Coordinator), **Keeby / Yellow Kirby**, **Ocean Blue Kirby**, **Emerald Mint Kirby**, **Grape Lavender Kirby**, **Cherry Red Kirby**, and **Shadow Kirby**.
+  - Extended overflow (*Amazing Mirror* & *Squeak Squad* Spray Paint Kirbys): **Snow Kirby**, **Orange Kirby**, **Chocolate Kirby**, **Chalk Kirby**, **Citrus Kirby**, **Sapphire Kirby**, **Ivory Kirby**, and **Cherry-Mint Kirby**.
 
-### B. Why Procedural Pixel Art (`tools/`)
-- Generates all **39 sprites** (Kirby Coordinator + 24 distinct Kirby characters + 6 primary Kirby color variants + 8 extended Spray Paint Kirby overflows) at one crisp uniform scale (`26×32` logical grid × `4×` NEAREST + `1px` `autoline()`), with identical 9-pose Waddle Dee Town action sheets and `32×32` (`128×128` @ 4×) portraits.
-- Covers modern characters like **Elfilin**, **Susie**, **Magolor**, and **Taranza** in the exact same pixel-art style as classic Dream Land icons.
-- Optional local overrides remain supported via `~/.kirby-agents/packs/<pack-name>/` (see [SPRITE_PACK_SPEC.md](SPRITE_PACK_SPEC.md)).
+### B. Procedural Pixel Art Pipeline (`tools/`)
+- Generates all **39 sprites** at a uniform scale (`26×32` logical grid × `4×` NEAREST + `1px` `autoline()`), each with a 9-pose action sheet and a `32×32` (`128×128` @ 4×) portrait.
+- Keeps newer characters (**Elfilin**, **Susie**, **Magolor**, **Taranza**) visually consistent with classic characters.
+- Supports local overrides under `~/.kirby-agents/packs/<pack-name>/` (see [SPRITE_PACK_SPEC.md](SPRITE_PACK_SPEC.md)).
 
 ---
 
