@@ -14,6 +14,7 @@ When the root agent starts parallel Codex subagent work, show Kirby Agents once 
 
 - **Frozen (leave untouched unless explicitly asked):** `opencode-plugin/`, `vscode-extension/`, `server/adapters/replay.mjs`, `server/notifier.mjs`, and `server/pack-loader.mjs`.
 - **Corrections as code:** When an agent hits a recurring mistake, add a deterministic rule to `scripts/check-guardrails.mjs` or a test under `tests/unit/` instead of adding long prose here.
+- **Branch & PR workflow:** Never commit or push directly to `main`; always create a feature branch off `main` and open a PR.
 - **Verification before finishing:** Run `npm run check` and `npm test` after every code change, plus `npm run test:e2e` for UI changes.
 
 ## Feature scoping before coding
