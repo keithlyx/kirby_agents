@@ -1,34 +1,81 @@
 # Kirby Agents
 
-**A zero-dependency, local-first pixel-art control plane for supervising 30+ parallel AI coding agents across Codex, Claude Code, Antigravity, OpenCode, and Gemini CLI.**
+**Watch 30+ parallel AI coding agents work, collide, block, and deliver — live in a zero-dependency pixel-art town.**
 
-Built as a **Product Engineer portfolio project** evolved from [Pixel Office](https://github.com/frankshane/pixel-office) (MIT): **Node.js 18+** · **Zero runtime dependencies** · **5 AI harnesses** · **Dev-only `tsc --noEmit` + static guardrails** · **Headless Chrome E2E**.
+One local loopback bridge for **Codex · Claude Code · Antigravity · OpenCode · Gemini CLI** · **Node.js 18+** · **Zero runtime dependencies**.
 
 ![Kirby Agents — 30 concurrent agents in Waddle Dee Town Plaza](docs/images/town-30-desktop.png)
 
-| Narrow Sidebar Town (`400×840`) | Kirby's Delivery Desk & Star Gate |
+| Narrow Sidebar Town (`400×840`) | Delivery Desk & Star Gate |
 | :---: | :---: |
 | ![Narrow sidebar view with 6 agents](docs/images/sidebar-town.png) | ![Delivery Desk showing ready deliverables and approvals](docs/images/delivery-desk.png) |
 
 ---
 
-## The Problem & Product Thesis
+## Stop Babysitting Interleaved Terminal Logs
 
-AI coding workflows have moved from single-turn chat to **parallel multi-agent runs** (5–30+ concurrent subagents reading, editing, testing, and blocking for input). Throughput jumped 10×, while **human situational awareness** stayed stuck in interleaved terminal logs and collapsed accordions:
+Modern AI coding runs don't stay in one chat anymore — you end up with **5 to 30+ subagents** reading files, patching code, running tests, and stalling in background tabs. **Kirby Agents** puts the whole swarm in one glanceable window (or a narrow `380–460px` sidebar) so you spot trouble in seconds instead of tab-hopping.
 
-| Pain Point | What Breaks Today | How Kirby Agents Solves It |
-| --- | --- | --- |
-| **Log & spinner fatigue** | Hard to tell at a glance which subagents finished, stalled, or errored. | Spatial state across Waddle Dee Town Plaza (**Craft Stalls**, **Star Meadow Pads**, **Waddle Dee Café**, **Warp Star Pavilion**) plus a searchable Roster & live Drawer. |
-| **Silent edit collisions** | Two harnesses edit the same file simultaneously with no warning. | Cross-harness `PreToolUse` edit-lock registry (`warn` / `block` / `off`) using normalized workspace file identities across Windows & POSIX. |
-| **Buried approval gates** | Blocked `PermissionRequest` prompts sit unseen in background tabs. | **Star Gate** flags, **Delivery Desk** triage, off-screen edge alert pills, and **Calm Digest** notifications that wait until a crew finishes or blocks. |
-| **Screen-sharing friction** | Prompts, paths, and links leak during calls. | 1-click **Meeting Mode** masks sensitive details live; `--redact` enforces server-side redaction across HTTP, SSE, and MCP. |
-| **Crowded long sessions** | Old finished sprites and dozens of sessions bury active work. | **Harness → Session** dropdown filter (capped at 20 recent with `Show N older…`) and a client-only **`All` / `Active`** canvas toggle to hide settled resting workers. |
+| What Goes Wrong | What Kirby Agents Gives You |
+| --- | --- |
+| **Blind spots across tools** | **Unified All-Town mode** (default under `--harness auto`) puts up to 12 live sessions from Codex, Claude Code, Antigravity, OpenCode, and Gemini CLI into one plaza. |
+| **Silent edit collisions** | Cross-harness **`PreToolUse` edit-lock guard** (`warn` / `block` / `off`) catches two agents touching the same file on Windows or POSIX before they clobber each other. |
+| **Buried approvals & stalls** | **Star Gate** flags blocked `PermissionRequest` prompts, the stall watchdog catches silent workers, and **`✓ Dismiss Alert`** clears stale alerts in one click. |
+| **Alert fatigue & messy desks** | **Calm Digest** waits until a crew finishes or blocks before chiming; **Delivery Desk** collects completed outputs and clickable Docs/PR/URL links in one inbox. |
+| **Long sessions & screen-shares** | **Harness → Session** dropdown filter (20 most recent + `Show N older…`), **`All` / `Active`** canvas toggle to hide resting workers, and 1-click **Meeting Mode** (plus server-side `--redact`). |
+| **Dead-end links** | File chips open straight in **VS Code, Cursor, or Windsurf** via deep links (with automatic clipboard copy fallback). |
 
-**Identity at scale:** 39 procedurally generated pixel sprites (Kirby coordinator + 24 distinct companions + 6 color variants + 8 Spray Paint overflow palettes) give every agent a sticky visual identity across reconnects and recalls — keeping 30-agent swarms instantly scannable.
+**Identity at a glance:** 39 procedurally generated pixel sprites give every subagent a sticky character across reconnects and recalls — so even a 30-agent swarm stays readable without squinting at UUIDs.
 
 ---
 
-## Architecture at a Glance
+## Quick Start
+
+```bash
+# 1. Try it instantly — no AI tool setup required (6-agent hybrid demo)
+npm run demo:hybrid
+
+# 2. Auto-detect installed harnesses & wire hooks/MCP (creates .bak backups)
+npm run setup
+
+# 3. Start the live bridge on http://127.0.0.1:8793/
+npm start
+```
+
+Open `http://127.0.0.1:8793/` — it works cleanly on desktop monitors and narrow IDE sidebars alike, with all secondary controls (layout, hide resting, session switcher, pacing, sound, alerts) tucked into a compact **Controls (`⚙`)** popover.
+
+<details>
+<summary><strong>More CLI options & verification commands</strong></summary>
+
+```bash
+# Demo sizes
+npm run demo:8
+npm run demo:16
+npm run demo:30
+
+# Setup diagnostics & clean uninstall
+npm run doctor
+node server/server.mjs uninstall
+
+# Live monitoring flags
+node server/server.mjs --port 8793 --single-session         # Follow only the newest root session
+node server/server.mjs --port 8793 --harness codex          # Single harness (codex|claude-code|antigravity|opencode|gemini-cli)
+node server/server.mjs --port 8793 --redact --collision-mode block
+# Open http://127.0.0.1:8793/?kiosk=1 for a full-viewport monitor view
+# Open http://127.0.0.1:8793/?activeOnly=1 to hide settled resting sprites on load
+
+# Verification pipeline
+npm run check          # Syntax check + static guardrails + dev-only tsc --noEmit
+npm test               # Unit, guardrail, and property-based tests
+npm run art:verify     # Verify all 39 sprites (dimensions, RGBA, uniqueness)
+npm run test:e2e       # Headless Chrome CDP E2E matrix (8 scenarios)
+```
+
+</details>
+
+---
+
+## How It Works
 
 ```mermaid
 flowchart LR
@@ -62,92 +109,47 @@ flowchart LR
     ST --> MCP
 ```
 
-Key architectural choices:
-- **Hooks primary, read-only logs fallback:** One ~500-line shared hook path (`hooks/kirby-hook.mjs` + `server/hook-ingest.mjs`) handles real-time events and file-lock checks; read-only tailers with TTL revision caching cover harnesses without hooks.
-- **Strictly local & safe by default:** Binds to `127.0.0.1`, sends strict CSP headers, and renders all agent output via `textContent` (zero `innerHTML`).
-- **Deep dive:** See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the state diagram, API contract, and module layout.
+- **Hooks primary, read-only logs fallback:** A ~500-line shared hook relay handles live lifecycle events and file-lock checks; read-only tailers with TTL revision caching cover harnesses without hooks.
+- **Private & local by default:** Binds strictly to `127.0.0.1`, sends strict CSP headers, and renders all agent output via `textContent` (zero `innerHTML`). No telemetry, no cloud, no account.
+- **Fast & lightweight:** Zero runtime npm dependencies, offscreen canvas backdrop caching, 450ms output throttling, and `/api/doctor` readiness chips right inside the idle screen.
 
 ---
 
-## Engineering Approach (AI-Assisted "Harness Engineering")
+## Built to Stay Dependable
 
-Rather than relying on manual line-by-line review of every change, this repository encodes architectural invariants as deterministic automated checks:
+Every change is gated by deterministic checks rather than guesswork:
 
 | Layer | Mechanism | What It Enforces |
 | --- | --- | --- |
-| **1. Types** | `tsc -p jsconfig.json --noEmit` *(dev-only; runtime stays zero-dep)* | Validates JSDoc types across `server/`, `public/js/`, `scripts/`, and `tests/` with 0 errors. |
-| **2. Static Guardrails** | [scripts/check-guardrails.mjs](scripts/check-guardrails.mjs) | XSS-sink ban, `dom-id-parity` (`getElementById` ↔ `index.html`), client/server/adapter module boundaries, 800-line JS / 850-line CSS caps, zero runtime deps, loopback CSP, and `ARCHITECTURE.md` state-diagram sync. |
-| **3. Runtime Verification** | `npm test` + `npm run art:verify` + `npm run test:e2e` | 110+ unit & seeded property-based fuzz tests (lifecycle + spatial collisions), sprite integrity QA across all 39 sprites, and an 8-scenario headless Chrome CDP matrix (1–30 agents, narrow sidebar, Meeting Mode, multi-harness dropdown). |
-| **4. Scoped Agent Context** | [AGENTS.md](AGENTS.md) + `skills/verify-kirby-agents/features/` | Thin repo rules (frozen surfaces, branch/PR workflow, feature scoping) plus small behavior-level feature maps so agents only inspect relevant specs. |
+| **Static Types** | `tsc -p jsconfig.json --noEmit` *(dev-only)* | Checks JSDoc types across `server/`, `public/js/`, `scripts/`, and `tests/` with 0 errors while keeping runtime zero-dep. |
+| **Guardrails** | [scripts/check-guardrails.mjs](scripts/check-guardrails.mjs) | XSS-sink ban, `dom-id-parity` (`getElementById` ↔ `index.html`), module boundaries, 800-line JS / 850-line CSS caps, zero runtime deps, loopback CSP, and `ARCHITECTURE.md` state-diagram sync. |
+| **Automated Tests** | `npm test` + `npm run art:verify` + `npm run test:e2e` | 118 unit & seeded property-based tests (lifecycle + spatial collisions), sprite integrity QA across all 39 sprites, and an 8-scenario headless Chrome CDP matrix. |
+| **Scoped Specs** | [AGENTS.md](AGENTS.md) + `skills/verify-kirby-agents/features/` | Explicit frozen surfaces, PR-only `main` workflow, and small behavior-level feature maps for focused verification. |
 
 ---
 
-## Quick Start
+## Roadmap & Scope
 
-```bash
-# 1. Instant preview with no harness setup required (6-agent hybrid scenario)
-npm run demo:hybrid
-
-# 2. Auto-detect installed harnesses & wire hooks/MCP (creates .bak backups)
-npm run setup
-
-# 3. Start the live loopback bridge on http://127.0.0.1:8793/
-npm start
-```
-
-<details>
-<summary><strong>More CLI options & verification commands</strong></summary>
-
-```bash
-# Demo sizes
-npm run demo:8
-npm run demo:16
-npm run demo:30
-
-# Diagnostics & uninstall
-npm run doctor
-node server/server.mjs uninstall
-
-# Live monitoring flags
-node server/server.mjs --port 8793 --all-sessions          # Unified All-Town (up to 12 sessions)
-node server/server.mjs --port 8793 --harness codex         # Single harness (codex|claude-code|antigravity|opencode|gemini-cli)
-node server/server.mjs --port 8793 --redact --collision-mode block
-# Open http://127.0.0.1:8793/?kiosk=1 for a full-viewport monitor view
-# Open http://127.0.0.1:8793/?activeOnly=1 to hide settled resting sprites by default
-
-# Verification pipeline
-npm run check          # Syntax check + static guardrails + tsc --noEmit
-npm test               # Unit, guardrail, and property-based tests
-npm run art:verify     # Verify all 39 sprites (dimensions, RGBA, uniqueness)
-npm run test:e2e       # Headless Chrome CDP E2E matrix (8 scenarios)
-```
-
-</details>
+- **Shipped:** Zero-dep loopback bridge, shared hook relay + 5 cached read-only transcript adapters, cross-harness edit-lock guard, All-Town default under `--harness auto`, unified `Controls` popover with narrow-sidebar parity, `/api/doctor` readiness chips, Delivery Desk + Star Gate, editor deep links (`vscode://`, `cursor://`, `windsurf://`), `✓ Dismiss Alert`, Meeting Mode / `--redact`, Calm Digest, Harness → Session filter, and `All`/`Active` canvas toggle.
+- **Planned Next:** Editor scheme picker inside `Controls`, stopping `setup-cli.mjs` from auto-installing frozen `opencode-plugin/`, and real-world polish driven by daily multi-agent use.
+- **Intentionally Frozen:** `opencode-plugin/`, `vscode-extension/`, `server/adapters/replay.mjs`, `server/notifier.mjs`, and `server/pack-loader.mjs` remain isolated and syntax-checked for compatibility with no new feature development.
 
 ---
 
-## Roadmap & Intentional Scope Cuts
+## Docs
 
-- **Shipped (Core):** Zero-dep loopback bridge, shared hook relay + 5 read-only transcript adapters (with TTL/revision caching), cross-harness edit-lock guard, All-Town mode, narrow-sidebar town canvas, Delivery Desk with artifact links, Star Gate alerts, Meeting Mode / `--redact`, Calm Digest, Harness → Session dropdown filter, and `All`/`Active` canvas toggle.
-- **In Flight (Open PRs / Next):** Unified `Controls` popover for narrow-sidebar parity, defaulting `--harness auto` to All-Town, `/api/doctor` empty-state readiness chips, editor deep links (`vscode://`, `cursor://`, `windsurf://`), and `✓ Dismiss Alert` for stuck/failed workers.
-- **Deliberately Frozen (Out of Active Scope):** `opencode-plugin/`, `vscode-extension/`, `server/adapters/replay.mjs`, `server/notifier.mjs`, and `server/pack-loader.mjs` remain isolated in the repo for compatibility but are intentionally frozen to prevent maintenance bloat. No additional sprites or seasonal themes are planned.
-
-See [docs/ROADMAP.md](docs/ROADMAP.md) for full details.
-
----
-
-## Documentation Index
-
-- [Product Proposal & Case Study](docs/BUSINESS_PLAN.md) — problem framing, competitor comparison, and keep/shrink/freeze decisions
-- [System Architecture](docs/ARCHITECTURE.md) — module map, SSE event schema, lifecycle state diagram, and security model
-- [Roadmap & Scope](docs/ROADMAP.md) — shipped milestones, next moves, and frozen surfaces
-- [Testing & Verification Guide](docs/TESTING.md) — syntax, guardrails, typecheck, property tests, sprite QA, and E2E matrix
-- [39-Sprite Cast Roster](docs/CAST_ROSTER.md) · [Sprite Pack Spec](docs/SPRITE_PACK_SPEC.md) · [Contributing](CONTRIBUTING.md)
+- [Product Proposal & Competitive Analysis](docs/BUSINESS_PLAN.md)
+- [System Architecture & API Contract](docs/ARCHITECTURE.md)
+- [Roadmap & Scope](docs/ROADMAP.md)
+- [Testing & Verification Guide](docs/TESTING.md)
+- [Cast Roster](docs/CAST_ROSTER.md) · [Sprite Pack Spec](docs/SPRITE_PACK_SPEC.md) · [Contributing](CONTRIBUTING.md)
 
 ---
 
-## License & Fan-Art Disclaimer
+## Credits & License
 
-Code is released under the **MIT License** — see [LICENSE](LICENSE). Built with gratitude on the local-first architecture of [frankshane/pixel-office](https://github.com/frankshane/pixel-office).
+MIT License — see [LICENSE](LICENSE).
 
-> **Non-Commercial Disclaimer:** Kirby Agents is an independent, non-commercial personal portfolio project. Kirby and related character names/likenesses are trademarks and copyrights of Nintendo / HAL Laboratory, Inc. No affiliation or endorsement is implied, and all bundled sprite assets are procedurally generated for educational and personal visualization use.
+Architecture and initial local-first inspiration credited to [frankshane/pixel-office](https://github.com/frankshane/pixel-office) (MIT).
+
+> **Non-Commercial Notice:** Kirby Agents is an independent, non-commercial fan project. Kirby and related character names/likenesses are trademarks and copyrights of Nintendo / HAL Laboratory, Inc. No affiliation or endorsement is implied; all bundled sprite assets are procedurally generated for personal and educational use.

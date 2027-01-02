@@ -1,6 +1,6 @@
 # Kirby Agents — Product Proposal & Case Study
 
-> **Repository:** `keithlyx/kirby_agents` (Public Portfolio Project)  
+> **Repository:** `keithlyx/kirby_agents` (Local-First Multi-Agent Control Plane)  
 > **Lineage:** Evolved from [Pixel Office](https://github.com/frankshane/pixel-office) (MIT)  
 > **Positioning:** Local-first, multi-harness developer supervision UI + cross-harness edit-lock guard
 
@@ -82,4 +82,4 @@ Honest scoping keeps a solo/AI-assisted project maintainable instead of drowning
 | **AI-assisted code bloat** | High | High | Static guardrails (`check-guardrails.mjs`), dev-only `tsc --noEmit`, frozen-surface list in `AGENTS.md`, and mandatory feature scoping before coding. |
 | **Canvas / DOM jank at 30+ agents** | Medium | Medium | Offscreen town backdrop caching, 450ms server output throttling, keyed DOM reconciliation, and client-side `All`/`Active` toggle. |
 | **Stale / abandoned workers** | High | Medium | Configurable stall watchdog (`--stall-minutes`) plus explicit `✓ Dismiss Alert` action. |
-| **IP / trademark exposure (public repo)** | Medium | Medium | Clear non-commercial fan-art/portfolio disclaimer in `README.md`; clean-room art overrides supported via `cast-allocator.mjs` / `cast_specs.py`. |
+| **IP / trademark exposure (public repo)** | Medium | Medium | Clear non-commercial fan-project disclaimer in `README.md`; clean-room art overrides supported via `cast-allocator.mjs` / `cast_specs.py`. |
