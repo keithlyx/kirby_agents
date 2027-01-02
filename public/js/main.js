@@ -27,6 +27,11 @@ function boot() {
   const sessionLabelEl = document.getElementById("session-label");
   const agentCountEl = document.getElementById("agent-count");
   const coordinatorChipEl = document.getElementById("coordinator-chip");
+  const topbarSessionSlotEl = document.getElementById("topbar-session-slot");
+  const sessionPickerEl = document.getElementById("session-picker");
+  const settingsToggleBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById("settings-toggle"));
+  const settingsPopoverEl = document.getElementById("settings-popover");
+  const settingsSessionSlotEl = document.getElementById("settings-session-slot");
   const harnessFilterEl = /** @type {HTMLSelectElement | null} */ (document.getElementById("harness-filter"));
   const sessionSelectEl = document.getElementById("session-select");
   const replayControlsEl = document.getElementById("replay-controls");
@@ -39,13 +44,10 @@ function boot() {
   const redactPillEl = document.getElementById("redact-pill");
   const modeToggleBtn = document.getElementById("mode-toggle");
   const modeLabelEl = document.getElementById("mode-label");
-  const inboxModeToggleBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById("inbox-mode-toggle"));
   const privacyToggleBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById("privacy-toggle"));
   const privacyLabelEl = document.getElementById("privacy-label");
-  const inboxPrivacyToggleBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById("inbox-privacy-toggle"));
   const pacingToggleBtn = document.getElementById("pacing-toggle");
   const pacingLabelEl = document.getElementById("pacing-label");
-  const inboxPacingToggleBtn = document.getElementById("inbox-pacing-toggle");
   const layoutToggleBtn = document.getElementById("layout-toggle");
   const layoutLabelEl = document.getElementById("layout-label");
   const restingToggleBtn = document.getElementById("resting-toggle");
@@ -57,6 +59,7 @@ function boot() {
   const splitResizerEl = document.getElementById("split-resizer");
   const toastRegionEl = document.getElementById("toast-region");
   const idleHintEl = document.getElementById("idle-hint");
+  const idleDoctorEl = document.getElementById("idle-doctor");
   const offlineHintEl = document.getElementById("offline-hint");
   const reloadBtn = document.getElementById("reload-btn");
 
@@ -270,13 +273,6 @@ function boot() {
     if (privacyLabelEl) {
       privacyLabelEl.textContent = locked ? "Locked" : (active ? "Meeting On" : "Share Safe");
     }
-    if (inboxPrivacyToggleBtn) {
-      inboxPrivacyToggleBtn.setAttribute("aria-pressed", String(active));
-      inboxPrivacyToggleBtn.disabled = locked;
-      inboxPrivacyToggleBtn.textContent = locked
-        ? "🔒 Locked"
-        : (active ? "🔒 Share: On" : "🔒 Share: Off");
-    }
   }
 
   function togglePrivacyMode() {
@@ -295,14 +291,9 @@ function boot() {
     if (focusPacing !== pacing) stream?.clearCalmDigest();
     focusPacing = pacing;
     const label = PACING_LABELS[focusPacing] || "Calm";
-    const icon = PACING_ICONS[focusPacing] || "☾";
     if (pacingLabelEl) pacingLabelEl.textContent = label;
     if (pacingToggleBtn) {
       pacingToggleBtn.setAttribute("aria-pressed", String(focusPacing !== "all"));
-    }
-    if (inboxPacingToggleBtn) {
-      inboxPacingToggleBtn.textContent = `${icon} ${label}`;
-      inboxPacingToggleBtn.setAttribute("aria-pressed", String(focusPacing !== "all"));
     }
     try {
       window.localStorage.setItem("kirbyAgents.focusPacing", focusPacing);
@@ -322,11 +313,62 @@ function boot() {
     roster.setDisplayMode(displayMode);
     const label = DISPLAY_MODE_LABELS[displayMode] || "Auto";
     if (modeLabelEl) modeLabelEl.textContent = label;
-    if (inboxModeToggleBtn) inboxModeToggleBtn.textContent = `Mode: ${label}`;
     try {
       window.localStorage.setItem("kirbyAgents.displayMode", displayMode);
     } catch {
       /* ignore */
+    }
+  }
+
+  function syncResponsiveSessionPicker() {
+    if (!sessionPickerEl || !topbarSessionSlotEl || !settingsSessionSlotEl) return;
+    const narrow = window.innerWidth <= 600;
+    if (narrow) {
+      if (sessionPickerEl.parentElement !== settingsSessionSlotEl) {
+        settingsSessionSlotEl.appendChild(sessionPickerEl);
+      }
+      settingsSessionSlotEl.classList.remove("hidden");
+    } else {
+      if (sessionPickerEl.parentElement !== topbarSessionSlotEl) {
+        topbarSessionSlotEl.appendChild(sessionPickerEl);
+      }
+      settingsSessionSlotEl.classList.add("hidden");
+    }
+  }
+
+  // Fallback for browsers without the native Popover API.
+  if (settingsToggleBtn && settingsPopoverEl && !Object.hasOwn(HTMLElement.prototype, "popover")) {
+    settingsToggleBtn.addEventListener("click", () => {
+      settingsPopoverEl.classList.toggle(":popover-open");
+    });
+  }
+
+  async function loadDoctorStatus() {
+    if (!idleDoctorEl || appState.demo) return;
+    try {
+      const res = await fetch("/api/doctor", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      const harnesses = data && typeof data.harnesses === "object" ? data.harnesses : {};
+      const labels = {
+        codex: "Codex",
+        "claude-code": "Claude",
+        antigravity: "Antigravity",
+        opencode: "OpenCode",
+        "gemini-cli": "Gemini CLI",
+      };
+      idleDoctorEl.replaceChildren();
+      for (const [key, info] of Object.entries(harnesses)) {
+        if (!info || typeof info !== "object") continue;
+        const ok = Boolean(info.hooksConfigured || info.mcpConfigured || info.pluginConfigured);
+        const chip = document.createElement("span");
+        chip.className = `doctor-chip ${ok ? "doctor-chip-ok" : (info.present ? "doctor-chip-warn" : "")}`.trim();
+        const status = ok ? "✓" : (info.present ? "○" : "–");
+        chip.textContent = `${status} ${labels[key] || key}`;
+        idleDoctorEl.appendChild(chip);
+      }
+    } catch {
+      /* non-fatal */
     }
   }
 
@@ -345,6 +387,7 @@ function boot() {
   applyFocusPacing(focusPacing);
   applyWorkspaceState();
   applyRestingVisibility();
+  syncResponsiveSessionPicker();
   syncPrivacyUi();
 
   function toggleRestingVisibility() {
@@ -363,11 +406,8 @@ function boot() {
   }
 
   if (modeToggleBtn) modeToggleBtn.addEventListener("click", cycleDisplayMode);
-  if (inboxModeToggleBtn) inboxModeToggleBtn.addEventListener("click", cycleDisplayMode);
   if (privacyToggleBtn) privacyToggleBtn.addEventListener("click", togglePrivacyMode);
-  if (inboxPrivacyToggleBtn) inboxPrivacyToggleBtn.addEventListener("click", togglePrivacyMode);
   if (pacingToggleBtn) pacingToggleBtn.addEventListener("click", cycleFocusPacing);
-  if (inboxPacingToggleBtn) inboxPacingToggleBtn.addEventListener("click", cycleFocusPacing);
   if (restingToggleBtn) restingToggleBtn.addEventListener("click", toggleRestingVisibility);
 
   document.addEventListener("visibilitychange", () => {
@@ -554,6 +594,7 @@ function boot() {
     ro.observe(stageWrapEl);
   }
   window.addEventListener("resize", () => {
+    syncResponsiveSessionPicker();
     syncCanvasSize();
     stageHud.updateHudOverlays();
   });
@@ -612,7 +653,10 @@ function boot() {
 
   stream.connectSSE();
   stream.fetchSessions();
-  stream.fetchInitialState().finally(() => stageHud.updateHudOverlays());
+  stream.fetchInitialState().finally(() => {
+    stageHud.updateHudOverlays();
+    loadDoctorStatus();
+  });
 
   // Periodically refresh session list when live
   setInterval(() => {
