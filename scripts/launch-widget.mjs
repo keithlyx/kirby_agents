@@ -2,6 +2,7 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -23,7 +24,7 @@ function parseBoundedInt(raw, defaultValue, min, max) {
 /**
  * Parse CLI arguments for the chromeless widget launcher.
  * @param {string[]} [argv]
- * @returns {{ port: number, width: number, height: number, demo: boolean, activeOnly: boolean, noBrowser: boolean }}
+ * @returns {{ port: number, width: number, height: number, demo: boolean, activeOnly: boolean, noBrowser: boolean, browser: "auto" | "chrome" | "edge" }}
  */
 export function parseWidgetArgs(argv = process.argv.slice(2)) {
   let explicitPort = false;
@@ -33,6 +34,8 @@ export function parseWidgetArgs(argv = process.argv.slice(2)) {
   let demo = false;
   let activeOnly = false;
   let noBrowser = false;
+  /** @type {"auto" | "chrome" | "edge"} */
+  let browser = "auto";
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -42,6 +45,12 @@ export function parseWidgetArgs(argv = process.argv.slice(2)) {
       activeOnly = true;
     } else if (arg === "--no-browser") {
       noBrowser = true;
+    } else if (arg === "--browser") {
+      const next = (argv[++i] || "").toLowerCase();
+      if (next === "chrome" || next === "edge") browser = next;
+    } else if (arg.startsWith("--browser=")) {
+      const val = arg.slice("--browser=".length).toLowerCase();
+      if (val === "chrome" || val === "edge") browser = val;
     } else if (arg === "--port") {
       const next = argv[++i];
       explicitPort = true;
@@ -64,7 +73,7 @@ export function parseWidgetArgs(argv = process.argv.slice(2)) {
     port = 8792;
   }
 
-  return { port, width, height, demo, activeOnly, noBrowser };
+  return { port, width, height, demo, activeOnly, noBrowser, browser };
 }
 
 /**
@@ -79,63 +88,86 @@ export function buildWidgetUrl(opts) {
 
 /**
  * Build Chromium --app mode launch flags for a chromeless mini-window.
+ * Uses a dedicated --user-data-dir so --window-size is respected even when Chrome/Edge is already running.
  * @param {string} _browserPath
  * @param {string} url
  * @param {number} width
  * @param {number} height
+ * @param {string} [profileDir]
  * @returns {string[]}
  */
-export function buildBrowserLaunchArgs(_browserPath, url, width, height) {
+export function buildBrowserLaunchArgs(
+  _browserPath,
+  url,
+  width,
+  height,
+  profileDir = path.join(os.homedir(), ".kirby-agents", "widget-profile"),
+) {
   return [
     `--app=${url}`,
     `--window-size=${width},${height}`,
     "--new-window",
+    `--user-data-dir=${profileDir}`,
+    "--no-first-run",
+    "--no-default-browser-check",
   ];
 }
 
 /**
- * Locate an installed Edge, Chrome, or Chromium executable for --app mode.
+ * Locate an installed Chrome, Edge, or Chromium executable for --app mode.
  * @param {NodeJS.Platform} [platform]
  * @param {(p: string) => boolean} [existsFn]
  * @param {NodeJS.ProcessEnv} [env]
+ * @param {"auto" | "chrome" | "edge"} [preferred]
  * @returns {string | null}
  */
-export function findAppBrowser(platform = process.platform, existsFn = fs.existsSync, env = process.env) {
+export function findAppBrowser(
+  platform = process.platform,
+  existsFn = fs.existsSync,
+  env = process.env,
+  preferred = "auto",
+) {
   /** @type {string[]} */
-  const candidates = [];
+  const chromeCandidates = [];
+  /** @type {string[]} */
+  const edgeCandidates = [];
+  /** @type {string[]} */
+  const otherCandidates = [];
 
   if (platform === "win32") {
     const pf = env.PROGRAMFILES || "C:\\Program Files";
     const pf86 = env["PROGRAMFILES(X86)"] || "C:\\Program Files (x86)";
     const localApp = env.LOCALAPPDATA || "";
-    candidates.push(
-      path.win32.join(pf, "Microsoft", "Edge", "Application", "msedge.exe"),
-      path.win32.join(pf86, "Microsoft", "Edge", "Application", "msedge.exe"),
+    chromeCandidates.push(
       path.win32.join(pf, "Google", "Chrome", "Application", "chrome.exe"),
       path.win32.join(pf86, "Google", "Chrome", "Application", "chrome.exe"),
     );
+    edgeCandidates.push(
+      path.win32.join(pf, "Microsoft", "Edge", "Application", "msedge.exe"),
+      path.win32.join(pf86, "Microsoft", "Edge", "Application", "msedge.exe"),
+    );
     if (localApp) {
-      candidates.push(
-        path.win32.join(localApp, "Google", "Chrome", "Application", "chrome.exe"),
-        path.win32.join(localApp, "Microsoft", "Edge", "Application", "msedge.exe"),
-      );
+      chromeCandidates.push(path.win32.join(localApp, "Google", "Chrome", "Application", "chrome.exe"));
+      edgeCandidates.push(path.win32.join(localApp, "Microsoft", "Edge", "Application", "msedge.exe"));
     }
   } else if (platform === "darwin") {
-    candidates.push(
-      "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
-      "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-      "/Applications/Chromium.app/Contents/MacOS/Chromium",
-    );
+    chromeCandidates.push("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome");
+    edgeCandidates.push("/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge");
+    otherCandidates.push("/Applications/Chromium.app/Contents/MacOS/Chromium");
   } else {
     const dirs = (env.PATH || "").split(path.delimiter).filter(Boolean);
-    for (const bin of ["microsoft-edge", "google-chrome", "chromium", "chromium-browser"]) {
-      for (const dir of dirs) {
-        candidates.push(path.posix.join(dir, bin));
-      }
+    for (const dir of dirs) chromeCandidates.push(path.posix.join(dir, "google-chrome"));
+    for (const dir of dirs) edgeCandidates.push(path.posix.join(dir, "microsoft-edge"));
+    for (const bin of ["chromium", "chromium-browser"]) {
+      for (const dir of dirs) otherCandidates.push(path.posix.join(dir, bin));
     }
   }
 
-  for (const candidate of candidates) {
+  const ordered = preferred === "edge"
+    ? [...edgeCandidates, ...chromeCandidates, ...otherCandidates]
+    : [...chromeCandidates, ...edgeCandidates, ...otherCandidates];
+
+  for (const candidate of ordered) {
     if (existsFn(candidate)) return candidate;
   }
   return null;
@@ -221,9 +253,11 @@ async function main() {
   }
 
   if (!opts.noBrowser) {
-    const browser = findAppBrowser();
+    const browser = findAppBrowser(process.platform, fs.existsSync, process.env, opts.browser);
     if (browser) {
-      const child = spawn(browser, buildBrowserLaunchArgs(browser, url, opts.width, opts.height), {
+      const profileDir = path.join(os.homedir(), ".kirby-agents", "widget-profile");
+      fs.mkdirSync(profileDir, { recursive: true });
+      const child = spawn(browser, buildBrowserLaunchArgs(browser, url, opts.width, opts.height, profileDir), {
         detached: true,
         stdio: "ignore",
       });
