@@ -1,30 +1,31 @@
 # Contributing to Kirby Agents
 
-Thanks for helping make multi-agent coding in **Waddle Dee Town Plaza** more observable and joyful!
+Contributions to Kirby Agents are welcome. Keep changes focused, tested, and aligned with the repository guardrails.
 
 ## Local Setup
 
 - **Node.js 18+** (zero runtime npm dependencies required)
-- **Python 3.10+ with Pillow** (only needed when regenerating procedural sprites and Waddle Dee Town scenery in `tools/`)
+- **Python 3.10+ with Pillow** (only needed to regenerate procedural sprites and town scenery in `tools/`)
 
 ```bash
-npm run check      # Syntax verify all JS/MJS modules
-npm test           # Run unit tests (cast allocator, session store, Codex JSONL adapter)
-npm run art:build  # Rebuild all 39 procedural Kirby pixel-art sprites + Waddle Dee Town scene assets
-npm run art:verify # Verify dimensions, alpha transparency, and 30-permutation uniqueness
-npm run demo:30    # Preview 30 concurrent agents in Waddle Dee Town on http://127.0.0.1:8792/
-npm run test:e2e   # Run headless Chrome visual & layout E2E matrix (1, 8, 16, 30 agents)
+npm run check      # Run syntax checks, static guardrails, and dev-only TypeScript check
+npm test           # Run 118 unit, guardrail, and property-based tests
+npm run art:build  # Rebuild all 39 procedural pixel-art sprites and town scene assets
+npm run art:verify # Verify sprite dimensions, alpha channel, and 30-permutation uniqueness
+npm run demo:30    # Preview 30 concurrent agents on http://127.0.0.1:8792/
+npm run test:e2e   # Run 8 headless Chrome E2E scenarios
 ```
 
-## Repository & Asset Guidelines
+## Guidelines
 
-- `keithlyx/kirby_agents` is a **private repository** using canonical Kirby character names and procedurally generated pixel art built via `tools/`.
-- Keep all generated sprites cohesive with the `26×32` logical (`104×128` @ 4×) 9-frame pose strip and `32×32` logical (`128×128` @ 4×) portrait contracts.
-- To swap in personal sprite overrides without editing repo assets, use the local sprite pack loader documented in [docs/SPRITE_PACK_SPEC.md](docs/SPRITE_PACK_SPEC.md) (`~/.kirby-agents/packs/<pack-name>/`).
+- Do not modify frozen surfaces unless explicitly requested: `opencode-plugin/`, `vscode-extension/`, `server/adapters/replay.mjs`, `server/notifier.mjs`, and `server/pack-loader.mjs`.
+- Keep generated sprites aligned with the `26×32` logical (`104×128` @ 4×) 9-frame pose strip and `32×32` logical (`128×128` @ 4×) portrait contracts.
+- Use the local sprite pack loader documented in [docs/SPRITE_PACK_SPEC.md](docs/SPRITE_PACK_SPEC.md) (`~/.kirby-agents/packs/<pack-name>/`) for personal overrides without editing repository assets.
+- All bundled sprites are procedurally generated for personal and educational use. See [README.md](README.md) for the non-commercial notice.
 
 ## Pull Request Checklist
 
-1. Branch off `main` (`feat/...` or `fix/...`).
-2. Keep core `server/` zero-dependency.
-3. Ensure `npm run check`, `npm test`, `npm run art:verify`, and `npm run test:e2e` all pass.
-4. Update `docs/` whenever changing architecture, API payloads, or sprite contracts.
+1. Branch off `main` (`feat/...`, `fix/...`, or `docs/...`).
+2. Keep `server/` free of runtime npm dependencies.
+3. Confirm `npm run check`, `npm test`, `npm run art:verify` (if assets changed), and `npm run test:e2e` (for UI changes) pass.
+4. Update `docs/` when changing architecture, API payloads, or sprite contracts.

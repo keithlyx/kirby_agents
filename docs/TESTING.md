@@ -1,6 +1,6 @@
 # Testing & Verification Guide
 
-Kirby Agents enforces a 4-layer automated verification pipeline before any PR merges.
+Kirby Agents runs a 4-layer automated verification pipeline before merging pull requests.
 
 ## 1. Syntax, Static Guardrails & Type Checking
 ```bash
@@ -42,11 +42,11 @@ Runs `tests/e2e/verify-kirby-agents.mjs` via headless Chrome CDP (8 scenarios, 0
 - `live-hook-fallback` (live Codex hook + transcript fallback + Meeting Mode switching)
 - `multi-harness-dropdown` (hermetically isolated Codex + Gemini CLI dirs verifying `#harness-filter`, `<optgroup>` grouping, strict filtering, live switching, and `#resting-toggle`)
 
-Screenshots are written to `tests/e2e/artifacts/` (gitignored). Curated portfolio screenshots live in `docs/images/`.
+Screenshots are written to `tests/e2e/artifacts/` (gitignored). Curated screenshots live in `docs/images/`.
 
 ## Frozen / Compatibility Surfaces
 
-These surfaces are frozen from active feature development. Check their existing interfaces only when modifying the bridge or packaging:
+These surfaces are frozen from active feature development. Check their interfaces only when modifying the bridge or packaging:
 
 | Surface | References and verification |
 | --- | --- |

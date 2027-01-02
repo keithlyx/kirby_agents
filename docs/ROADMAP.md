@@ -6,7 +6,7 @@
 
 ## Completed Milestones
 
-### v1.0 — Local-First Core & 39-Sprite Town Plaza
+### v1.0 — Local Core & 39-Sprite Town Plaza
 - Zero-dependency Node.js 18+ loopback bridge (`127.0.0.1:8793`) with HTTP/SSE and strict CSP.
 - Deterministic 39-sprite procedural pixel-art cast (Kirby coordinator + 24 distinct characters + 6 color variants + 8 Spray Paint overflows) and outdoor Waddle Dee Town / Green Greens canvas.
 - Accessible synchronized `#agent-roster`, searchable/filterable task & history `#drawer`, and stall watchdog.
@@ -15,19 +15,20 @@
 ### v1.1 — Multi-Harness Hooks, Edit-Lock Guard & Delivery Desk
 - Shared lifecycle hook relay (`hooks/kirby-hook.mjs` + `server/hook-ingest.mjs`) alongside 5 read-only transcript adapters (`codex`, `claude-code`, `antigravity`, `opencode`, `gemini-cli`).
 - Cross-harness `PreToolUse` edit-lock registry (`warn` / `block` / `off`) with normalized Windows & POSIX file identities (`server/edit-locks.mjs`).
-- Town-first narrow sidebar framing, **Delivery Desk** with clickable artifact links, **Star Gate** approval flags, **Meeting Mode** / `--redact`, and **Calm Digest** pacing.
+- Narrow sidebar layout, **Delivery Desk** with clickable artifact links, **Star Gate** approval flags, **Meeting Mode** / `--redact`, and **Calm Digest** pacing.
 - `npm run setup` / `npm run doctor` CLI with `.bak` backups and clean uninstall.
 
 ### v1.2 — Hardening, Type Checking & UX Cleanup
-- Adapter performance & memory hardening: `indexTtlMs` revision caching across Claude Code, Gemini CLI, and OpenCode; shared `server/adapters/io.mjs` & `server/adapters/jsonl-tail.mjs`; OpenCode SQLite `data_version` + WAL handling; `createLiveIngestion` replacing the manual store proxy.
-- Model attribution across all 5 harnesses + Codex turn-outcome lifecycle tracking (late-event immunity).
-- **Harness engineering:** `dom-id-parity` static guardrail, modular splits (`scene-fallback.js`, `sidebar-register.mjs`), graceful `SIGINT`/`SIGTERM` shutdown, and dev-only `tsc -p jsconfig.json --noEmit` (runtime remains zero-dependency).
-- **UX polish:** Two-step **Harness → Session** dropdown filter (render-key guarded, `<optgroup>` grouping, 20-item recency cap) + client-only **`All` / `Active`** canvas toggle + `multi-harness-dropdown` E2E scenario.
-- **Branch & PR workflow rule** in `AGENTS.md` (PR #5).
-- **Unified `Controls` popover & narrow-sidebar parity** (PR #6): native `popover="auto"` menu reachable at `<= 600px`, removed duplicated Delivery Desk quick-controls.
-- **All-Town default & `/api/doctor` readiness chips** (PR #6): `--harness auto` defaults to All-Town (opt out with `--single-session`) and shows setup readiness in `#idle-hint`.
-- **Actionable close-the-loop controls** (PR #7): editor deep links (`vscode://`, `cursor://`, `windsurf://`) on file chips + `✓ Dismiss Alert` (`POST /api/agents/dismiss`) for stalled/failed/approval workers.
-- **Public-ready docs & ignore hardening** (PR #8): refreshed README/docs with curated screenshots and defensive `.gitignore` rules.
+- Adapter polling and memory improvements: `indexTtlMs` revision caching across Claude Code, Gemini CLI, and OpenCode; shared `server/adapters/io.mjs` & `server/adapters/jsonl-tail.mjs`; OpenCode SQLite `data_version` + WAL handling; `createLiveIngestion` replacing the manual store proxy.
+- Model attribution across all 5 harnesses and Codex turn-outcome lifecycle tracking (late-event immunity).
+- `dom-id-parity` static guardrail, modular splits (`scene-fallback.js`, `sidebar-register.mjs`), graceful `SIGINT`/`SIGTERM` shutdown, and dev-only `tsc -p jsconfig.json --noEmit`.
+- Two-step **Harness → Session** dropdown filter (render-key guarded, `<optgroup>` grouping, 20-item recency cap), client-only **`All` / `Active`** canvas toggle, and `multi-harness-dropdown` E2E scenario.
+- Branch and PR workflow rule in `AGENTS.md` (PR #5).
+- Unified `Controls` popover (`popover="auto"`) reachable at `<= 600px` and removal of duplicate Delivery Desk quick-controls (PR #6).
+- All-Town default under `--harness auto` (opt out with `--single-session`) and `/api/doctor` readiness chips in `#idle-hint` (PR #6).
+- Editor deep links (`vscode://`, `cursor://`, `windsurf://`) on file chips and `✓ Dismiss Alert` (`POST /api/agents/dismiss`) for stalled, failed, or approval workers (PR #7).
+- Updated documentation, curated screenshots, and defensive `.gitignore` rules (PR #8).
+- Refreshed `README.md` and `docs/ARCHITECTURE.md`, updated screenshots, and fixed the `listedSessionId` session-select race in `public/js/event-stream.js` (PR #9).
 
 ---
 
@@ -35,13 +36,13 @@
 
 - Editor scheme selector (`VS Code / Cursor / Windsurf / Copy`) inside `Controls`.
 - Stop `setup-cli.mjs` from auto-installing frozen `opencode-plugin/` unless explicitly requested.
-- Daily dogfooding on real multi-agent runs before adding further scope.
+- Continued testing on daily multi-agent runs before adding further scope.
 
 ---
 
-## Deliberately Frozen (Out of Active Scope)
+## Frozen Surfaces (Out of Active Scope)
 
-To prevent solo/AI maintenance bloat, these surfaces stay isolated and syntax-checked but receive **no new features**:
+To keep maintenance scope small, these surfaces stay isolated and syntax-checked with no planned feature work:
 - `opencode-plugin/`
 - `vscode-extension/`
 - `server/adapters/replay.mjs`
