@@ -23,16 +23,19 @@
 - Model attribution across all 5 harnesses + Codex turn-outcome lifecycle tracking (late-event immunity).
 - **Harness engineering:** `dom-id-parity` static guardrail, modular splits (`scene-fallback.js`, `sidebar-register.mjs`), graceful `SIGINT`/`SIGTERM` shutdown, and dev-only `tsc -p jsconfig.json --noEmit` (runtime remains zero-dependency).
 - **UX polish:** Two-step **Harness → Session** dropdown filter (render-key guarded, `<optgroup>` grouping, 20-item recency cap) + client-only **`All` / `Active`** canvas toggle + `multi-harness-dropdown` E2E scenario.
+- **Branch & PR workflow rule** in `AGENTS.md` (PR #5).
+- **Unified `Controls` popover & narrow-sidebar parity** (PR #6): native `popover="auto"` menu reachable at `<= 600px`, removed duplicated Delivery Desk quick-controls.
+- **All-Town default & `/api/doctor` readiness chips** (PR #6): `--harness auto` defaults to All-Town (opt out with `--single-session`) and shows setup readiness in `#idle-hint`.
+- **Actionable close-the-loop controls** (PR #7): editor deep links (`vscode://`, `cursor://`, `windsurf://`) on file chips + `✓ Dismiss Alert` (`POST /api/agents/dismiss`) for stalled/failed/approval workers.
+- **Public-ready docs & ignore hardening** (PR #8): refreshed README/docs with curated screenshots and defensive `.gitignore` rules.
 
 ---
 
-## Next Up (Open PRs / Planned)
+## Next Up
 
-- **Branch & PR workflow rule** in `AGENTS.md` + GitHub branch protection on `main`.
-- **Unified `Controls` popover & narrow-sidebar parity** (move secondary topbar controls into a native `popover="auto"` menu reachable at `<= 600px`, remove duplicated Delivery Desk quick-controls).
-- **All-Town default & `/api/doctor` readiness chips** (surface cross-harness collisions by default under `--harness auto` and show setup status in the idle state).
-- **Close the action loop:** Editor deep links (`vscode://`, `cursor://`, `windsurf://`) on file chips + `✓ Dismiss Alert` action (`POST /api/agents/dismiss`) for stalled/failed/approval workers.
-- **Small follow-ups:** Editor scheme selector inside `Controls`, stop `setup-cli.mjs` from auto-installing frozen `opencode-plugin/`, and dogfood daily before adding further scope.
+- Editor scheme selector (`VS Code / Cursor / Windsurf / Copy`) inside `Controls`.
+- Stop `setup-cli.mjs` from auto-installing frozen `opencode-plugin/` unless explicitly requested.
+- Daily dogfooding on real multi-agent runs before adding further scope.
 
 ---
 

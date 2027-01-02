@@ -1,6 +1,6 @@
 # Kirby Agents — System Architecture & Technical Blueprint
 
-> **Repository:** `keithlyx/kirby_agents` (Private)  
+> **Repository:** `keithlyx/kirby_agents`  
 > **Runtime:** Node.js 18+ (ESM, zero runtime npm dependencies for core bridge) + Vanilla HTML5 Canvas 2D / CSS / ES Modules + Python 3 (Pillow) offline art pipeline  
 > **Setting:** Outdoor **Waddle Dee Town Plaza / Green Greens** (Craft Stalls, Star Meadow Pads, Waddle Dee Café, Kirby's Warp Star Pavilion)  
 > **Security Posture:** Strictly loopback-bound (`127.0.0.1`), read-only session ingestion, XSS-safe DOM rendering
@@ -11,12 +11,14 @@
 
 ### Lineage
 - **Upstream Baseline ([frankshane/pixel-office](https://github.com/frankshane/pixel-office), MIT):** Zero-dep Node ESM bridge (`server.mjs`), JSONL log indexer/tailer (handles 256KB header lines, fork-context `bornAt` filtering, tail-8 UUID deduplication), SSE stream (`snapshot`, `spawn`, `task`, `progress`, `output`, `state`, `session`, `reset`), Canvas 2D stage (`1280×720` logical resolution), cloud speech bubbles with two-pass silhouette fill, MCP stdio server (`mcp.mjs`), macOS installer.
-- **Kirby Agents v1.0 Architecture:**
+- **Kirby Agents Architecture:**
   - **39 Canonical Kirby Sprites:** Kirby Coordinator (`00`) + 24 distinct Kirby characters (`01–24`) + 6 primary Kirby color variants (`25–30`) + 8 Spray Paint Kirby overflows (`31–38`), generated reproducibly via Python Pillow (`tools/`).
   - **Outdoor Waddle Dee Town / Green Greens World:** Replaces enclosed indoor floorplans with sunlit Green Greens hills, cobblestone **Waddle Dee Town Plaza**, 8 wooden **Craft Stalls**, 22 **Star Meadow Pads**, 16 cozy **Waddle Dee Café** rest spots, and **Kirby's Warp Star Pavilion**.
-  - **Modular Server & Pluggable Adapters:** Decoupled `session-store.mjs`, `cast-allocator.mjs`, `pack-loader.mjs`, `adapters/codex-jsonl.mjs`, `adapters/demo-swarm.mjs`, and `adapters/replay.mjs`.
-  - **Stall Watchdog & Multi-Session Controls:** Configurable inactivity detection (`stalled` -> automatic recovery on new output), live root-session switching (`/api/sessions`, `/api/sessions/select`), and interactive replay controls (`/api/replay`).
-  - **Cross-Platform Delivery:** Windows PowerShell (`install.ps1`), macOS/Linux (`install.sh`), Codex plugin (`.codex-plugin/plugin.json`), MCP stdio server (`kirby_agents_status`, `kirby_agents_demo`), unit tests (`npm test`), and Chrome CDP E2E matrix (`npm run test:e2e`).
+  - **5-Harness Live Ingestion & Shared Hook Relay:** Unified All-Town default (`--harness auto`) ingests sessions from **Codex**, **Claude Code**, **Antigravity**, **OpenCode**, and **Gemini CLI** via a shared lifecycle hook relay (`hooks/kirby-hook.mjs`) backed by read-only transcript tailers (`server/adapters/*.mjs`, `server/live-ingestion.mjs`).
+  - **Cross-Harness Edit-Lock Guard & Stall Watchdog:** `server/edit-locks.mjs` and `server/hook-ingest.mjs` detect overlapping file edits (`warn` / `block` / `off`), while `server/session-store.mjs` tracks inactivity (`stalled` -> automatic recovery or `POST /api/agents/dismiss`).
+  - **Focused UI & Narrow-Sidebar Parity:** Compact topbar with a native `popover="auto"` **Controls** menu, **Harness → Session** filter (with `MAX_VISIBLE_SESSIONS` cap), client-side **`All` / `Active`** canvas toggle, **Delivery Desk & Star Gate**, **Meeting Mode** (`--redact`), editor deep links (`vscode://`, `cursor://`, `windsurf://`), and `/api/doctor` readiness chips.
+  - **Quality Gates & Zero-Dep Core:** Static guardrails (`scripts/check-guardrails.mjs`), dev-only TypeScript JSDoc checking (`tsc -p jsconfig.json --noEmit`), 118 unit/property tests, sprite QA, and an 8-scenario headless Chrome CDP E2E matrix — with zero runtime npm dependencies.
+  - **Cross-Platform Delivery:** Windows PowerShell (`scripts/install.ps1`), macOS/Linux (`scripts/install.sh`), Codex plugin (`.codex-plugin/plugin.json`), and MCP App stdio server (`server/mcp.mjs`, `ui://kirby-agents/plaza.html`).
 
 ---
 
@@ -36,8 +38,8 @@ flowchart LR
         HookIngest["Hook Ingest & Pre-Edit Lock Guard (server/hook-ingest.mjs)"]
         CastEngine["Deterministic Cast Allocator (39 Canonical Kirby Sprites)"]
         StateStore["Canonical Session State Store (--redact + Stall Watchdog)"]
-        API["HTTP Static + REST (/api/state, /api/health, /api/events, /api/collisions/check) + SSE (/events)"]
-        Notifier["Webhook Notifier (Discord / Slack / Telegram)"]
+        API["HTTP Static + REST (/api/state, /api/cast, /api/deliverables, /api/health, /api/doctor, /api/events, /api/agents/dismiss, /api/collisions, /api/collisions/check, /api/sessions, /api/sessions/select, /api/replay) + SSE (/events)"]
+        Notifier["Webhook Notifier (Discord / Slack / Telegram, frozen)"]
         MCPServer["MCP Stdio + MCP App UI (server/mcp.mjs, ui://kirby-agents/plaza.html)"]
     end
 
@@ -150,40 +152,67 @@ tools/
 
 ```text
 kirby_agents/
-├── .github/workflows/ci.yml        # Syntax check, unit tests, sprite integrity, headless E2E
+├── .github/workflows/ci.yml        # Syntax, guardrails, tsc --noEmit, unit tests, sprite QA, headless E2E
 ├── .codex-plugin/plugin.json       # Kirby Agents Codex plugin manifest
 ├── .mcp.json                       # MCP server registration ("kirby-agents")
+├── hooks/
+│   ├── hooks.json                  # Hook configuration template
+│   └── kirby-hook.mjs              # Shared ~200-line lifecycle hook & edit-lock relay
 ├── docs/
-│   ├── BUSINESS_PLAN.md            # Product proposal & roadmap notes
-│   ├── ARCHITECTURE.md             # Technical blueprint
+│   ├── images/                     # Curated desktop, sidebar & Delivery Desk screenshots
+│   ├── BUSINESS_PLAN.md            # Product proposal & competitive analysis
+│   ├── ARCHITECTURE.md             # Technical blueprint & state machine contract
 │   ├── CAST_ROSTER.md              # Full 39-sprite canonical cast spec
-│   ├── ROADMAP.md                  # SDLC execution roadmap
+│   ├── ROADMAP.md                  # Roadmap & scope
 │   ├── SPRITE_PACK_SPEC.md         # Local custom sprite pack spec (~/.kirby-agents/packs/)
 │   └── TESTING.md                  # 4-layer verification guide
 ├── scripts/
-│   ├── check-syntax.mjs            # Zero-dep node --check across all JS/MJS files
+│   ├── check-syntax.mjs            # Zero-dep node --check + checkRepoGuardrails() runner
+│   ├── check-guardrails.mjs        # Deterministic XSS, DOM-ID parity, boundary, CSP & doc-sync rules
+│   ├── verify-cli.mjs              # CLI smoke verifier
 │   ├── install.ps1                 # Windows launcher & health verifier
 │   ├── install.sh                  # macOS / Linux launcher & health verifier
 │   └── pack-release.mjs            # Builds dist/kirby-agents-v<version>.tar.gz + SHA-256
 ├── server/
 │   ├── server.mjs                  # HTTP + SSE server entrypoint
-│   ├── mcp.mjs                     # MCP stdio server (kirby_agents_status / kirby_agents_demo)
+│   ├── mcp.mjs                     # MCP stdio + MCP App server (ui://kirby-agents/plaza.html)
+│   ├── mcp-app-ui.mjs              # MCP App HTML bundle helper
+│   ├── setup-cli.mjs               # `setup`, `doctor`, and `uninstall` CLI workflows
+│   ├── sidebar-register.mjs        # Sidebar tab / bridge registration helper
+│   ├── live-ingestion.mjs          # Unified multi-harness polling & live ingestion coordinator
+│   ├── hook-ingest.mjs             # Hook event ingest & pre-edit collision check handler
+│   ├── edit-locks.mjs              # Cross-harness file-edit lock registry (Windows & POSIX paths)
+│   ├── lifecycle-spec.mjs          # Single source of truth for CLIENT_STATES (synced with Section 3)
 │   ├── cast-allocator.mjs          # Deterministic 30-permutation + 8-overflow Kirby cast engine
-│   ├── pack-loader.mjs             # Validated local sprite pack loader (~/.kirby-agents/packs/)
-│   ├── session-store.mjs           # Canonical multi-session state + stall watchdog
+│   ├── session-store.mjs           # Canonical multi-session state + stall watchdog + dismissAgent()
+│   ├── store-helpers.mjs           # Shared store formatting, redaction & deliverable helpers
+│   ├── notifier.mjs                # Frozen webhook notifier (Discord / Slack / Telegram)
+│   ├── pack-loader.mjs             # Frozen local sprite pack loader (~/.kirby-agents/packs/)
 │   └── adapters/
+│       ├── multi-harness.mjs       # All-Town multi-harness aggregator
 │       ├── codex-jsonl.mjs         # Codex ~/.codex/sessions indexer & live tailer
+│       ├── claude-code.mjs         # Claude Code transcript adapter
+│       ├── antigravity.mjs         # Antigravity transcript adapter
+│       ├── opencode.mjs            # OpenCode session adapter
+│       ├── gemini-cli.mjs          # Gemini CLI transcript adapter
+│       ├── jsonl-tail.mjs          # Shared read-only JSONL tailing helper
+│       ├── io.mjs                  # Safe read-only filesystem helpers
 │       ├── demo-swarm.mjs          # Parameterized Waddle Dee Town synthetic swarm demo
-│       └── replay.mjs              # Timestamp-merged session replay engine
-├── public/                         # Waddle Dee Town Canvas 2D stage, CSS tokens, roster & drawer UI, assets
-├── skills/kirby-agents/
-│   ├── SKILL.md                    # Codex skill instructions
-│   └── agents/openai.yaml
+│       ├── replay.mjs              # Frozen timestamp-merged session replay engine
+│       └── replay.d.mts            # Sibling type declarations (keeps frozen replay.mjs untouched)
+├── public/                         # Waddle Dee Town Canvas 2D stage, Controls popover, roster, Delivery Desk & assets
+├── skills/
+│   ├── kirby-agents/               # Codex skill instructions
+│   └── verify-kirby-agents/        # Feature maps & UI verification skill
 ├── tools/                          # Python Pillow procedural pixel-art generators & sprite QA
 ├── tests/
-│   ├── unit/                       # node --test suites (cast-allocator, session-store, codex-jsonl)
-│   ├── e2e/verify-kirby-agents.mjs # Headless Chrome CDP verifier (1/8/16/30 agents, desktop + sidebar)
+│   ├── unit/                       # node --test suites (118 unit, guardrail & property-based tests)
+│   ├── e2e/verify-kirby-agents.mjs # Headless Chrome CDP verifier (8 scenarios, desktop + sidebar)
 │   └── fixtures/                   # Anonymized JSONL session logs
+├── opencode-plugin/                # Frozen OpenCode plugin wrapper
+├── vscode-extension/               # Frozen VS Code extension wrapper
+├── plugins/                        # Optional host plugin manifests (e.g. Antigravity)
+├── jsconfig.json                   # Dev-only TypeScript checkJs config (runtime stays zero-dep)
 ├── package.json                    # kirby-agents scripts & bin entrypoints
 ├── LICENSE                         # MIT (crediting frankshane/pixel-office)
 └── README.md
@@ -216,7 +245,7 @@ kirby_agents/
 
 | Verification Layer | Command | Pass Criteria |
 |---|---|---|
-| **Static Syntax** | `npm run check` | 0 syntax errors across `server/`, `public/js/`, `scripts/`, `tests/` |
-| **Unit Tests** | `npm test` | 100% pass on 39-sprite canonical cast allocator, session store, stall watchdog, Codex JSONL parser, replay, and REST/SSE endpoints |
+| **Syntax, Guardrails & Types** | `npm run check` | 0 syntax errors across JS/MJS files, 0 guardrail violations (XSS, `dom-id-parity`, boundaries, line caps, zero runtime deps, loopback CSP, `lifecycle-doc-sync`), and 0 `tsc -p jsconfig.json --noEmit` errors |
+| **Unit & Property Tests** | `npm test` | 118 passing tests across cast allocator, session store, stall watchdog, redaction, edit locks, multi-harness adapters, guardrails, and seeded property-based state/spatial invariants |
 | **Art Integrity QA** | `npm run art:verify` | All 39 sprite sheets valid RGBA, exact dimensions, non-empty frames, distinct perceptual hashes across slots 01–30 |
-| **Headless E2E & Layout** | `npm run test:e2e` | Verified across **1, 8, 16, and 30-agent** scenarios at **1440×930** (desktop) and **380×900 / 460×900** (sidebar) with 0 console errors, 0 horizontal overflow, and fresh `kirby-agents-*.png` screenshots |
+| **Headless E2E & Layout** | `npm run test:e2e` | 8 headless Chrome CDP scenarios covering 1–30 agents, narrow sidebars (`380–460px`), desktop (`1440×930`), Delivery Desk, Meeting Mode, and multi-harness dropdown refreshes with 0 console errors |

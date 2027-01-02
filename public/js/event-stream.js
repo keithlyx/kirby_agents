@@ -259,7 +259,10 @@ export function createEventStream({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ sessionId }),
         });
-        if (selection === sessionSelection && res.ok) fetchInitialState();
+        if (selection === sessionSelection && res.ok) {
+          listedSessionId = sessionId;
+          fetchInitialState();
+        }
       } catch {
         // SSE keeps the current view in sync.
       }
