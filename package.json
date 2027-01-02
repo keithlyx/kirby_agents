@@ -13,6 +13,7 @@
   },
   "scripts": {
     "start": "node server/server.mjs --port 8793",
+    "widget": "node scripts/launch-widget.mjs",
     "setup": "node server/server.mjs setup",
     "doctor": "node server/server.mjs doctor",
     "demo": "node server/server.mjs --port 8792 --demo --agents 16",

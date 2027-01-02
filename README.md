@@ -36,6 +36,9 @@ npm run setup
 
 # 3. Start the local bridge on http://127.0.0.1:8793/
 npm start
+
+# Or launch a 420×860 standalone mini-window (starts the bridge if needed)
+npm run widget
 ```
 
 Open `http://127.0.0.1:8793/` in a browser or sidebar pane. Layout mode, session switching, resting-worker visibility, pacing, sound, and alert settings are under the **Controls** menu.

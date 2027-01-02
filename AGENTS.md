@@ -25,10 +25,6 @@
 - **Build & Test:** After Gate 1 approval, dispatch only the needed builder role(s) (`frontend`, `backend`, `pixel-art`) to implement changes and write unit tests. The root agent integrates the diff, runs checks and tests, and dispatches `qa` (embodying the same user persona) for user-facing changes.
 - **Gate 2 — QA & Ship:** Present QA results, UX findings, verification outcomes, and the PR compare URL so the user decides whether to polish or merge.
 
-## Kirby Agents live view
-
-When the root agent starts parallel Codex subagent work, show Kirby Agents once per task as soon as that work starts. In Codex Desktop, use the host action to open [Kirby Agents](http://127.0.0.1:8793/) in the built-in browser on the right. Reuse the Kirby Agents tab if it is already open. Use the Kirby Agents MCP status tool if the live bridge needs to start or the URL needs verification. If the desktop browser action is unavailable, include the live URL in one progress update and continue.
-
 ## Frozen surfaces and guardrails
 
 - **Frozen (leave untouched unless explicitly asked):** `opencode-plugin/`, `vscode-extension/`, `server/adapters/replay.mjs`, `server/notifier.mjs`, and `server/pack-loader.mjs`.
