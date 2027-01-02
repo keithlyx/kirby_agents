@@ -9,3 +9,9 @@
 ## Kirby Agents live view
 
 When the root agent starts parallel Codex subagent work, show Kirby Agents once per task as soon as that work starts. In Codex Desktop, use the host action to open [Kirby Agents](http://127.0.0.1:8793/) in the built-in browser on the right. Reuse the Kirby Agents tab if it is already open. Use the Kirby Agents MCP status tool if the live bridge needs to start or the URL needs verification. If the desktop browser action is unavailable, include the live URL in one progress update and continue.
+
+## Frozen surfaces and guardrails
+
+- **Frozen (leave untouched unless explicitly asked):** `opencode-plugin/`, `vscode-extension/`, `server/adapters/replay.mjs`, `server/notifier.mjs`, and `server/pack-loader.mjs`.
+- **Corrections as code:** When an agent hits a recurring mistake, add a deterministic rule to `scripts/check-guardrails.mjs` or a test under `tests/unit/` instead of adding long prose here.
+- **Verification before finishing:** Run `npm run check` and `npm test` after every code change, plus `npm run test:e2e` for UI changes.

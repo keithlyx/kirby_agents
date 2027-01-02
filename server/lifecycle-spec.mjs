@@ -499,7 +499,7 @@ export function isValidClientTransition(fromState, toState) {
  * Evaluates structural invariants on a session-store snapshot.
  * Returns an array of human-readable violation strings (empty means valid).
  *
- * @param {object} snapshot
+ * @param {Record<string, any>} snapshot
  * @param {{ maxHistory?: number, maxText?: number }} [limits]
  * @returns {string[]}
  */
@@ -581,7 +581,7 @@ export function checkStoreSnapshotInvariants(
  * Evaluates spatial & UI parity invariants on a live `window.__officeDebug()` payload.
  * Returns an array of violation strings (empty means valid).
  *
- * @param {object} debugState
+ * @param {Record<string, any>} debugState
  * @param {{ deskCount?: number, padCount?: number, restSpotCount?: number }} [capacity]
  * @returns {string[]}
  */

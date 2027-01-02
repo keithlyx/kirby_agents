@@ -82,7 +82,7 @@ test("mutable messages update tool status and token totals without replaying unc
   assert.equal(agent().tokens.output, 4);
   adapter.poll();
   assert.deepEqual(agent().history, ["same", "replace error: failed"]);
-  messages.push({ type: "gemini", content: "same", tokens: { input: 3, output: 1, total: 4 } });
+  /** @type {any[]} */ (messages).push({ type: "gemini", content: "same", tokens: { input: 3, output: 1, total: 4 } });
   write("one", messages);
   adapter.poll();
   assert.deepEqual(agent().history, ["same", "replace error: failed", "same"]);

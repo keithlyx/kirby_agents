@@ -3,21 +3,27 @@ import test from "node:test";
 
 import { createEventStream } from "../../public/js/event-stream.js";
 
+/**
+ * @param {any} t
+ * @param {{ fetchState?: (url?: any, options?: any) => Promise<any>, sessionSelectEl?: any, replaySpeedSelect?: any }} [opts]
+ */
 function fixture(t, {
   fetchState = async () => { throw new Error("Unexpected HTTP state request"); },
-  sessionSelectEl,
-  replaySpeedSelect,
+  sessionSelectEl = undefined,
+  replaySpeedSelect = undefined,
 } = {}) {
   const connections = [];
   const previousEventSource = globalThis.EventSource;
-  globalThis.EventSource = class extends EventTarget {
+  /** @type {any} */ (globalThis).EventSource = class extends EventTarget {
     constructor() {
       super();
       connections.push(this);
+      /** @type {((ev: any) => void) | null} */
+      this.onmessage = null;
     }
     close() {}
     send(message) {
-      this.onmessage({ data: JSON.stringify(message) });
+      this.onmessage?.({ data: JSON.stringify(message) });
     }
   };
   t.after(() => {
@@ -107,7 +113,7 @@ test("SSE state supersedes an HTTP snapshot requested before connection and igno
 });
 
 test("hanging state and list reads do not block later selection writes", async (t) => {
-  const picker = new EventTarget();
+  const picker = /** @type {any} */ (new EventTarget());
   const posts = [];
   let reads;
   const refreshStarted = new Promise((resolve) => { reads = resolve; });
@@ -135,7 +141,7 @@ test("hanging state and list reads do not block later selection writes", async (
 });
 
 test("a delayed replay control response cannot overwrite the live replay status", async (t) => {
-  const speedSelect = new EventTarget();
+  const speedSelect = /** @type {any} */ (new EventTarget());
   let respond;
   const delayed = new Promise((resolve) => { respond = resolve; });
   const { stream, connections, appState } = fixture(t, {

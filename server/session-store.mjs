@@ -28,6 +28,7 @@ import {
   createStoreSerializers,
   emptyTokens,
   mergeArtifactLinks,
+  normalizeModel,
   rememberFileHistory,
   serializeReplayMeta,
 } from "./store-helpers.mjs";
@@ -57,6 +58,7 @@ import {
  *   state: AgentServerState,
  *   activity: AgentActivity,
  *   harness: AgentHarness,
+ *   model: string | null,
  *   workMode: AgentWorkMode,
  *   parcelKind: ParcelKind,
  *   sourceApp: string,
@@ -248,13 +250,14 @@ export function createSessionStore({
   }
 
   function spawnAgent({
-    id,
-    name,
+    id = undefined,
+    name = undefined,
     threadId = null,
     task = "",
     state = "working",
     activity = "thinking",
     harness = "codex",
+    model = null,
     workMode = "",
     parcelKind = "",
     sourceApp = "",
@@ -270,8 +273,8 @@ export function createSessionStore({
     tokens = null,
     filesTouched = [],
     editingFiles = [],
-    spawnedAt,
-    lastActivityAt,
+    spawnedAt = undefined,
+    lastActivityAt = undefined,
   } = {}) {
     if (!id) throw new Error("spawnAgent requires an agent id");
     const existing = agents.get(id);
@@ -320,6 +323,7 @@ export function createSessionStore({
       state,
       activity: safeActivity,
       harness: safeHarness,
+      model: normalizeModel(model),
       workMode: safeWorkMode,
       parcelKind: safeParcelKind,
       sourceApp: safeSourceApp,
@@ -359,6 +363,7 @@ export function createSessionStore({
   function updateAgentTelemetry(id, patch = {}, { forceBroadcast = false, now = Date.now(), touchActivity = true } = {}) {
     const a = agents.get(id);
     if (!a || !patch || typeof patch !== "object") return false;
+    const previousModel = a.model;
     const { changed, approvalRose, filesChanged, linksChanged } = applyTelemetryPatch(a, patch);
 
     if (!changed) return false;
@@ -382,12 +387,13 @@ export function createSessionStore({
     }
 
     const lastPush = lastTelemetryPush.get(a.id) ?? -Infinity;
-    if (forceBroadcast || filesChanged || linksChanged || approvalRose || now - lastPush >= 250) {
+    if (forceBroadcast || previousModel !== a.model || filesChanged || linksChanged || approvalRose || now - lastPush >= 250) {
       lastTelemetryPush.set(a.id, now);
       broadcast("telemetry", {
         id: a.id,
         activity: a.activity,
         harness: a.harness,
+        model: redact ? null : a.model,
         workMode: a.workMode,
         parcelKind: a.parcelKind,
         sourceApp: maybeText(a.sourceApp),
@@ -575,8 +581,9 @@ export function createSessionStore({
     a.needsApproval = false;
     a.approvalPrompt = "";
     a.completedAt = null;
+    a.lastError = "";
     a.lastActivityAt = Date.now();
-    broadcast("state", { id: a.id, state: "recalled", activity: "thinking" });
+    broadcast("state", { id: a.id, state: "recalled", activity: "thinking", reason: "", completedAt: null });
     return true;
   }
 
@@ -648,6 +655,9 @@ export function createSessionStore({
     return stalledIds;
   }
 
+  /**
+   * @param {Record<string, any>} [meta]
+   */
   function setSessionMeta(meta = {}) {
     if ("sessionId" in meta) sessionId = meta.sessionId ?? null;
     if ("sessionLabel" in meta) sessionLabel = String(meta.sessionLabel ?? "");
@@ -666,6 +676,9 @@ export function createSessionStore({
     });
   }
 
+  /**
+   * @param {Record<string, any>} [meta]
+   */
   function resetSession(meta = {}) {
     agents.clear();
     editLocks.clear();

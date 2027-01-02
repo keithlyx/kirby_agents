@@ -68,7 +68,7 @@ function loadNodeSqlite() {
 }
 
 export function createOpenCodeAdapter({
-  store,
+  store = undefined,
   dataDir = defaultOpenCodeDir(),
   pollMs = 1200,
   indexTtlMs = 4000,
@@ -118,6 +118,10 @@ export function createOpenCodeAdapter({
 
     const msgTime = Number(msg.time?.completed || msg.time?.created || msg.time_created);
     const recordAt = Number.isFinite(msgTime) ? msgTime : Date.now();
+
+    if (msg.role === "assistant" && msg.modelID) {
+      store.updateAgentTelemetry(agent.id, { model: msg.modelID }, { now: recordAt });
+    }
 
     if (msg.role === "user") {
       const userText = parts

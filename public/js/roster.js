@@ -48,8 +48,8 @@ export class RosterController {
 
     this.rosterEl = document.getElementById("agent-roster");
     this.summaryEl = document.getElementById("roster-summary");
-    this.searchEl = document.getElementById("roster-search");
-    this.filterBtns = [...document.querySelectorAll("[data-filter]")];
+    this.searchEl = /** @type {HTMLInputElement | null} */ (document.getElementById("roster-search"));
+    this.filterBtns = /** @type {HTMLElement[]} */ ([...document.querySelectorAll("[data-filter]")]);
     this.attentionCountEl = document.getElementById("attention-count");
     this.rosterAlertDotEl = document.getElementById("roster-alert-dot");
 
@@ -66,6 +66,7 @@ export class RosterController {
     this.drawerCharacterEl = document.getElementById("drawer-character");
     this.drawerParcelEl = document.getElementById("drawer-parcel");
     this.drawerHarnessEl = document.getElementById("drawer-harness");
+    this.drawerModelEl = document.getElementById("drawer-model");
     this.drawerStatusEl = document.getElementById("drawer-status");
     this.drawerActivityEl = document.getElementById("drawer-activity");
     this.drawerElapsedEl = document.getElementById("drawer-elapsed");
@@ -74,6 +75,7 @@ export class RosterController {
     this.drawerCtxBarEl = document.getElementById("drawer-ctx-bar");
     this.drawerCtxFillEl = document.getElementById("drawer-ctx-fill");
     this.drawerToolEl = document.getElementById("drawer-tool");
+    this.drawerFailureEl = document.getElementById("drawer-failure");
     this.drawerLinksSectionEl = document.getElementById("drawer-links-section");
     this.drawerLinksCountEl = document.getElementById("drawer-links-count");
     this.drawerLinksEl = document.getElementById("drawer-links");
@@ -97,7 +99,7 @@ export class RosterController {
     this.inboxSummaryTextEl = document.getElementById("inbox-summary-text");
     this.inboxMarkSeenBtn = document.getElementById("inbox-mark-seen");
     this.inboxAwayBannerEl = document.getElementById("inbox-away-banner");
-    this.inboxFilterBtns = [...document.querySelectorAll("[data-inbox-filter]")];
+    this.inboxFilterBtns = /** @type {HTMLElement[]} */ ([...document.querySelectorAll("[data-inbox-filter]")]);
     this.inboxGateSectionEl = document.getElementById("inbox-gate-section");
     this.inboxGateCountEl = document.getElementById("inbox-gate-count");
     this.inboxGateListEl = document.getElementById("inbox-gate-list");

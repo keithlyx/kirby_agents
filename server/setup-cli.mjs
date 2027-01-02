@@ -184,7 +184,7 @@ function probeHealth(port) {
       }
     );
     req.on("timeout", () => { req.destroy(); resolve({ ok: false, error: "timeout" }); });
-    req.on("error", (err) => resolve({ ok: false, error: err?.code || String(err) }));
+    req.on("error", (/** @type {any} */ err) => resolve({ ok: false, error: err?.code || String(err) }));
   });
 }
 

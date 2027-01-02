@@ -17,7 +17,7 @@ import { createStageHud } from "./stage-hud.js";
 import { createEventStream } from "./event-stream.js";
 
 function boot() {
-  const canvas = document.getElementById("office-canvas");
+  const canvas = /** @type {HTMLCanvasElement | null} */ (document.getElementById("office-canvas"));
   if (!canvas) return;
   const ctx = canvas.getContext("2d");
   ctx.imageSmoothingEnabled = false;
@@ -30,7 +30,7 @@ function boot() {
   const sessionSelectEl = document.getElementById("session-select");
   const replayControlsEl = document.getElementById("replay-controls");
   const replayToggleBtn = document.getElementById("replay-toggle");
-  const replaySpeedSelect = document.getElementById("replay-speed");
+  const replaySpeedSelect = /** @type {HTMLSelectElement | null} */ (document.getElementById("replay-speed"));
   const soundToggleBtn = document.getElementById("sound-toggle");
   const soundLabelEl = document.getElementById("sound-label");
   const notifyToggleBtn = document.getElementById("notify-toggle");
@@ -38,10 +38,10 @@ function boot() {
   const redactPillEl = document.getElementById("redact-pill");
   const modeToggleBtn = document.getElementById("mode-toggle");
   const modeLabelEl = document.getElementById("mode-label");
-  const inboxModeToggleBtn = document.getElementById("inbox-mode-toggle");
-  const privacyToggleBtn = document.getElementById("privacy-toggle");
+  const inboxModeToggleBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById("inbox-mode-toggle"));
+  const privacyToggleBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById("privacy-toggle"));
   const privacyLabelEl = document.getElementById("privacy-label");
-  const inboxPrivacyToggleBtn = document.getElementById("inbox-privacy-toggle");
+  const inboxPrivacyToggleBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById("inbox-privacy-toggle"));
   const pacingToggleBtn = document.getElementById("pacing-toggle");
   const pacingLabelEl = document.getElementById("pacing-label");
   const inboxPacingToggleBtn = document.getElementById("inbox-pacing-toggle");
@@ -194,6 +194,7 @@ function boot() {
   let stream;
   let pickerPrivacy;
 
+  /** @type {(kind: string, message: string) => void} */
   let showToast = () => {};
   const roster = new RosterController(office, {
     displayMode,
@@ -383,7 +384,7 @@ function boot() {
   });
 
   /* -------------------------------------------------- Debug Inspection Hook */
-  window.__officeDebug = () =>
+  const debugFn = () =>
     buildOfficeDebugSnapshot({
       office,
       camera,
@@ -399,7 +400,8 @@ function boot() {
         offscreenAlerts: stageHud.getOffscreenCounts(),
       }),
     });
-  window.__kirbyDebug = window.__officeDebug;
+  /** @type {any} */ (window).__officeDebug = debugFn;
+  /** @type {any} */ (window).__kirbyDebug = debugFn;
 
   /* ------------------------------------------------------------- UI Helpers */
   function setConn(cls, text) {

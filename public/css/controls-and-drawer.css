@@ -67,6 +67,26 @@
   white-space: nowrap;
 }
 
+.model-chip {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 1px 5px;
+  border: 1px solid var(--px-outline);
+  border-radius: var(--radius-xs);
+  background: var(--bg-soft-sky);
+  color: var(--sky-strong);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.model-value {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
 .harness-chip.harness-antigravity {
   background: #ECE4FF;
   color: #3A1D85;

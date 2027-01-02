@@ -7,6 +7,7 @@
  */
 
 import path from "node:path";
+import { normalizeModel } from "./store-helpers.mjs";
 
 import {
   HARNESS_NAME_SET,
@@ -53,6 +54,9 @@ function extractHookProfileHints(payload) {
   const rawParcel = String(payload.parcel_kind || payload.parcelKind || "").trim().toLowerCase();
   const rawApp = String(payload.source_app || payload.sourceApp || "").trim().toLowerCase().slice(0, 32);
   const hints = {};
+  const model = normalizeModel(payload.model) || normalizeModel(payload.agent_model)
+    || normalizeModel(payload.model_id) || normalizeModel(payload.modelId);
+  if (model) hints.model = model;
   if (WORK_MODE_SET.has(rawMode)) hints.workMode = rawMode;
   if (PARCEL_KIND_SET.has(rawParcel)) hints.parcelKind = rawParcel;
   if (rawApp) hints.sourceApp = rawApp;
@@ -97,7 +101,7 @@ function ensureAgent(store, { agentId, workerId, name, harness, project, task, h
 /**
  * Ingests one lifecycle hook JSON event into the session store.
  *
- * @param {ReturnType<import("./session-store.mjs").createSessionStore>} store
+ * @param {any} store
  * @param {Record<string, any>} payload
  * @param {{ collisionMode?: "warn" | "block" | "off", resolveAgentId?: (harness: string, workerId: string) => string }} [opts]
  */

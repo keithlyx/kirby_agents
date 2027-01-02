@@ -29,6 +29,7 @@ export const FORK_TOLERANCE_MS = 2000;
 
 const FAILURE_AGENT_STATES = new Set(["failed", "failed_idle"]);
 const INACTIVE_AGENT_STATES = new Set(["resting", "failed", "failed_idle"]);
+const SETTLED_AGENT_STATES = new Set(["completed", "resting", "failed", "failed_idle"]);
 
 export function safeParseJson(line) {
   try {
@@ -185,7 +186,7 @@ export function findRolloutDirs(sessionsDir, maxDateDirs = 14) {
 }
 
 export function createCodexJsonlAdapter({
-  store,
+  store = undefined,
   sessionsDir = path.join(os.homedir(), ".codex", "sessions"),
   pollMs = 700,
   indexTtlMs = 5000,
@@ -195,6 +196,7 @@ export function createCodexJsonlAdapter({
   const sessionIndex = new Map();    // ownId -> { id, file, isSub, parent, agentPath, nick, bornAt, label, mtime }
   const fileToId = new Map();        // filePath -> ownId (for mtime cache hits)
   const pendingSpawns = new Map();   // callId -> { task }
+  const currentTurns = new Map();    // worker id -> latest Codex turn id
 
   let rootFile = null;
   let rootId = null;
@@ -226,12 +228,14 @@ export function createCodexJsonlAdapter({
         id: shortAgentId(threadId),
         name,
         threadId,
+        model: ev.model,
         task: hint?.task || name,
         state: "working",
         text: "Starting work...",
       });
-    } else if (hint?.task && hint.task !== a.task) {
-      store.updateTask(a.id, hint.task);
+    } else {
+      if (hint?.task && hint.task !== a.task) store.updateTask(a.id, hint.task);
+      if (ev.model) store.updateAgentTelemetry(a.id, { model: ev.model });
     }
 
     if (hint) pendingSpawns.delete(eventKey);
@@ -248,7 +252,7 @@ export function createCodexJsonlAdapter({
         store.completeAgent(a.id, undefined, eventAt);
       }
     } else if (kind && /error|fail|abort|interrupt|pause|cancel|stop|terminat|crash|exception/i.test(kind)) {
-      store.failAgent(a.id, kind, eventAt);
+      if (!SETTLED_AGENT_STATES.has(a.state)) store.failAgent(a.id, kind, eventAt);
     }
   }
 
@@ -286,13 +290,12 @@ export function createCodexJsonlAdapter({
     }
 
     if (rec.type === "event_msg" && p.type === "turn_aborted") {
-      store.failAllActive(p.reason || "interrupted");
+      // A parent turn ending does not establish the outcome of its children.
       store.setSessionMeta({ sessionActive: false });
       return;
     }
 
     if (rec.type === "event_msg" && p.type === "error") {
-      store.failAllActive(p.message || "error");
       store.setSessionMeta({ sessionActive: false });
       return;
     }
@@ -309,6 +312,10 @@ export function createCodexJsonlAdapter({
     const p = rec.payload;
     const eventAt = rec.timestamp ? Date.parse(rec.timestamp) : NaN;
     const recordAt = Number.isFinite(eventAt) ? eventAt : Date.now();
+
+    if ((rec.type === "turn_context" || rec.type === "session_meta") && p.model) {
+      store.updateAgentTelemetry(agent.id, { model: p.model }, { now: recordAt, forceBroadcast: true });
+    }
 
     if (rec.type === "response_item" && p.type === "function_call"
         && p.namespace === "collaboration" && p.name === "spawn_agent") {
@@ -365,13 +372,24 @@ export function createCodexJsonlAdapter({
       return;
     }
 
+    if (rec.type === "event_msg" && (p.type === "task_started" || p.type === "turn_started")) {
+      if (p.turn_id) currentTurns.set(agent.id, String(p.turn_id));
+      if (SETTLED_AGENT_STATES.has(agent.state)) store.recallAgent(agent.id, eventAt);
+      return;
+    }
+
+    // Rollouts can contain inherited or delayed events from an earlier turn.
+    const currentTurn = currentTurns.get(agent.id);
+    if (rec.type === "event_msg" && currentTurn && p.turn_id && String(p.turn_id) !== currentTurn) return;
+
     if (p.type === "turn_aborted") {
-      store.failAgent(agent.id, p.reason || "interrupted", eventAt);
+      // A terminal turn stays settled until a new task_started arrives.
+      if (!SETTLED_AGENT_STATES.has(agent.state)) store.failAgent(agent.id, p.reason || "interrupted", eventAt);
       return;
     }
 
     if (p.type === "error") {
-      store.failAgent(agent.id, p.message || "error", eventAt);
+      if (!SETTLED_AGENT_STATES.has(agent.state)) store.failAgent(agent.id, p.message || "error", eventAt);
       return;
     }
 
@@ -421,6 +439,7 @@ export function createCodexJsonlAdapter({
       state: "working",
       activity: "thinking",
       harness: "codex",
+      model: info.model,
       ...source,
       text: "Starting work...",
       task: name,
@@ -489,6 +508,7 @@ export function createCodexJsonlAdapter({
           parent: spawn ? spawn.parent_thread_id : null,
           agentPath: spawn ? spawn.agent_path : null,
           nick: spawn ? spawn.agent_nickname : null,
+          model: meta.model,
           bornAt: Number.isFinite(bornAt) ? bornAt : 0,
           label: formatSessionLabel(meta),
           mtime,
@@ -554,6 +574,7 @@ export function createCodexJsonlAdapter({
       rootId = targetId;
       fileOffsets.clear();
       pendingSpawns.clear();
+      currentTurns.clear();
       if (switching) {
         store.resetSession({
           sessionId: rootId,
@@ -612,6 +633,7 @@ export function createCodexJsonlAdapter({
     rootFile = info.file;
     fileOffsets.clear();
     pendingSpawns.clear();
+    currentTurns.clear();
 
     store.resetSession({
       sessionId: rootId,

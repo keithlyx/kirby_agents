@@ -10,9 +10,9 @@ export function createChimePlayer() {
   }
 
   function ensureCtx() {
-    if (!audioCtx && (window.AudioContext || window.webkitAudioContext)) {
-      const Ctor = window.AudioContext || window.webkitAudioContext;
-      audioCtx = new Ctor();
+    const AudioCtor = window.AudioContext || /** @type {any} */ (window).webkitAudioContext;
+    if (!audioCtx && AudioCtor) {
+      audioCtx = new AudioCtor();
     }
     return audioCtx;
   }

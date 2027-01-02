@@ -17,6 +17,9 @@ jobs:
         with:
           node-version: "22"
 
+      - name: Install dev dependencies (TypeScript typecheck)
+        run: npm ci
+
       - name: Setup Python
         uses: actions/setup-python@v5
         with:

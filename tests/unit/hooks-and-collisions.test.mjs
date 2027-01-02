@@ -382,8 +382,8 @@ test("webhook notifier formats Discord/Slack/Telegram/generic payloads and enfor
       res.end("ok");
     });
   });
-  await new Promise((resolve) => mockServer.listen(0, "127.0.0.1", resolve));
-  const addr = mockServer.address();
+  await new Promise((resolve) => mockServer.listen(0, "127.0.0.1", () => resolve(undefined)));
+  const addr = /** @type {import("node:net").AddressInfo} */ (mockServer.address());
 
   try {
     const notifier = createWebhookNotifier({

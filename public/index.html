@@ -211,6 +211,10 @@
       <section class="drawer-section" aria-labelledby="drawer-telemetry-heading">
         <h3 id="drawer-telemetry-heading">Activity &amp; Status</h3>
         <div class="telemetry-grid">
+          <div class="telemetry-stat telemetry-stat-wide">
+            <span class="telemetry-label">Model</span>
+            <span id="drawer-model" class="telemetry-value model-value">Unknown</span>
+          </div>
           <div class="telemetry-stat">
             <span class="telemetry-label">Activity</span>
             <span id="drawer-activity" class="telemetry-value">—</span>
@@ -230,6 +234,7 @@
           </div>
         </div>
         <p id="drawer-tool" class="drawer-tool hidden"></p>
+        <p id="drawer-failure" class="drawer-tool hidden" role="status"></p>
         <div class="drawer-actions">
           <button id="jump-source-btn" type="button" class="btn-action btn-action-accent hidden">↗ Jump to Thread</button>
           <button id="copy-output-btn" type="button" class="btn-action">Copy Output</button>

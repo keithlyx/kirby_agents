@@ -85,7 +85,7 @@ function probeGeminiSession(filePath, revision, data) {
 }
 
 export function createGeminiCliAdapter({
-  store,
+  store = undefined,
   rootDir = defaultGeminiChatsRoot(),
   pollMs = 900,
   indexTtlMs = 5000,
@@ -174,6 +174,7 @@ export function createGeminiCliAdapter({
       name: meta.project || "Gemini CLI",
       threadId: meta.id,
       harness: "gemini-cli",
+      model: data.model,
       project: meta.project || "",
       task: meta.label,
       sessionPath: meta.file,
@@ -181,6 +182,7 @@ export function createGeminiCliAdapter({
       tokens: { contextLimit: DEFAULT_CONTEXT_LIMIT },
     });
     const agentId = agent.id;
+    if (!agent.model && data.model) store.updateAgentTelemetry(agentId, { model: data.model });
     const nextRecords = new Map();
     const seenIds = new Set();
     let tokensChanged = false;
@@ -198,6 +200,7 @@ export function createGeminiCliAdapter({
         if (m.tokens && typeof m.tokens === "object") sawTokens = true;
         continue;
       }
+      if (m.type === "gemini" && m.model) store.updateAgentTelemetry(agentId, { model: m.model });
       const contribution = tokenContribution(m);
       if (m.tokens && typeof m.tokens === "object") sawTokens = true;
       if (Object.keys(totals).some((field) => (previous?.contribution[field] || 0) !== contribution[field])) {

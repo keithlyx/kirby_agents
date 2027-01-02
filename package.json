@@ -22,7 +22,8 @@
     "demo:8": "node server/server.mjs --port 8792 --demo --agents 8",
     "demo:16": "node server/server.mjs --port 8792 --demo --agents 16",
     "demo:30": "node server/server.mjs --port 8792 --demo --agents 30",
-    "check": "node scripts/check-syntax.mjs",
+    "check": "node scripts/check-syntax.mjs && npm run typecheck",
+    "typecheck": "tsc -p jsconfig.json --noEmit",
     "check:guardrails": "node scripts/check-guardrails.mjs",
     "test": "node --test tests/unit/*.test.mjs",
     "test:prop": "node --test tests/unit/state-machine.prop.test.mjs",
@@ -42,5 +43,9 @@
     "waddle-dee-town",
     "mcp",
     "multi-agent"
-  ]
+  ],
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2"
+  }
 }

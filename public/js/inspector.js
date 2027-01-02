@@ -9,6 +9,7 @@ import {
   formatCharacterBadge,
   formatDuration,
   formatHarnessLabel,
+  formatModelName,
   formatTokensCompact,
   getActivityMeta,
   getParcelMeta,
@@ -149,6 +150,7 @@ export function renderAgentDrawer(ctrl, worker) {
       ctrl.drawerHarnessEl.textContent = formatHarnessLabel(worker.harness);
       ctrl.drawerHarnessEl.className = `harness-chip harness-${String(worker.harness || "codex").toLowerCase()}`;
     }
+    if (ctrl.drawerModelEl) ctrl.drawerModelEl.textContent = formatModelName(worker.model, ctrl.privacyMode);
     if (ctrl.drawerStatusEl) {
       if (worker.isWaitingForInput()) {
         ctrl.drawerStatusEl.textContent = isKnowledge ? "✋ Needs Decision" : "✋ Needs Input";
@@ -200,6 +202,15 @@ export function renderAgentDrawer(ctrl, worker) {
       } else {
         ctrl.drawerToolEl.classList.add("hidden");
       }
+    }
+    if (ctrl.drawerFailureEl) {
+      const failed = ["failed", "failed_back", "failed_idle"].includes(worker.state);
+      const reason = failed && !ctrl.privacyMode && typeof worker.lastError === "string"
+        ? worker.lastError.trim()
+        : "";
+      const label = reason ? `Failure reason: ${reason}` : "";
+      if (ctrl.drawerFailureEl.textContent !== label) ctrl.drawerFailureEl.textContent = label;
+      ctrl.drawerFailureEl.classList.toggle("hidden", !label);
     }
     if (ctrl.jumpSourceBtn) {
       const target = ctrl.privacyMode ? null : resolveJumpTarget(worker);

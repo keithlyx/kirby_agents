@@ -206,14 +206,56 @@ export function checkFileGuardrails(relPath, rawSource) {
 }
 
 /**
+ * Checks that every literal `document.getElementById("...")` call in client JS
+ * resolves to an `id="..."` declared in `public/index.html`.
+ *
+ * @param {string} htmlSource
+ * @param {Array<{ file: string, source: string }>} jsFiles
+ * @returns {Array<{ rule: string, file: string, line: number, message: string }>}
+ */
+export function checkDomIdParity(htmlSource, jsFiles) {
+  const htmlIds = new Set();
+  const idAttrRe = /\bid\s*=\s*(?:"([^"]+)"|'([^']+)')/g;
+  let m;
+  while ((m = idAttrRe.exec(htmlSource)) !== null) {
+    const id = m[1] || m[2];
+    if (id) htmlIds.add(id);
+  }
+
+  const violations = [];
+  const getByIdRe = /\bdocument\s*\.\s*getElementById\s*\(\s*(?:"([^"]+)"|'([^']+)')\s*\)/g;
+  for (const { file, source } of jsFiles) {
+    const normalizedFile = file.replaceAll("\\", "/");
+    const codeLines = stripJsComments(source).split("\n");
+    codeLines.forEach((line, idx) => {
+      getByIdRe.lastIndex = 0;
+      let match;
+      while ((match = getByIdRe.exec(line)) !== null) {
+        const id = match[1] || match[2];
+        if (id && !htmlIds.has(id)) {
+          violations.push({
+            rule: "dom-id-parity",
+            file: normalizedFile,
+            line: idx + 1,
+            message: `Element ID "${id}" referenced via getElementById() does not exist in public/index.html.`,
+          });
+        }
+      }
+    });
+  }
+  return violations;
+}
+
+/**
  * Checks repo-level invariants (package.json zero runtime deps, loopback default,
- * CSP header, and ARCHITECTURE.md state-diagram parity).
+ * CSP header, DOM-ID parity, and ARCHITECTURE.md state-diagram parity).
  *
  * @param {string} [rootDir]
  * @returns {Array<{ rule: string, file: string, line: number, message: string }>}
  */
 export function checkRepoGuardrails(rootDir = DEFAULT_ROOT) {
   const violations = [];
+  const clientJsFiles = [];
 
   // 1. Walk runtime JS/MJS/CSS files
   const scanDirs = ["server", "public/js", "public/css"];
@@ -231,9 +273,19 @@ export function checkRepoGuardrails(rootDir = DEFAULT_ROOT) {
           const rel = path.relative(rootDir, full);
           const raw = fs.readFileSync(full, "utf8");
           violations.push(...checkFileGuardrails(rel, raw));
+          if (rel.replaceAll("\\", "/").startsWith("public/js/") && entry.name.endsWith(".js")) {
+            clientJsFiles.push({ file: rel, source: raw });
+          }
         }
       }
     }
+  }
+
+  // 1b. Client JS getElementById() literals must exist in public/index.html
+  const indexHtmlPath = path.join(rootDir, "public", "index.html");
+  if (fs.existsSync(indexHtmlPath)) {
+    const htmlSource = fs.readFileSync(indexHtmlPath, "utf8");
+    violations.push(...checkDomIdParity(htmlSource, clientJsFiles));
   }
 
   // 2. Zero runtime dependencies in package.json
@@ -313,5 +365,5 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     }
     process.exit(1);
   }
-  console.log("Guardrails OK (XSS-safe DOM, module boundaries, file-size cap, zero runtime deps, loopback CSP, lifecycle doc sync)");
+  console.log("Guardrails OK (XSS-safe DOM, DOM-ID parity, module boundaries, file-size cap, zero runtime deps, loopback CSP, lifecycle doc sync)");
 }
