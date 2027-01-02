@@ -1,70 +1,60 @@
-# Kirby Agents — 10x SDLC Execution Plan & Multi-Agent Roadmap
+# Kirby Agents — Roadmap & Scope
 
-> **Goal:** Build and maintain **Kirby Agents** (`keithlyx/kirby_agents`, private repo) as a rock-solid, cross-platform Waddle Dee Town / Green Greens visualizer for 30+ parallel Codex/AI subagents using coordinated specialized agents and automated 4-layer verification gates.
-
----
-
-## 1. Multi-Agent Execution Topology
-
-Every major build wave runs as a **coordinated set of parallel specialized subagents** with explicit directory ownership boundaries and zero file-write collisions, followed by an integration & visual-QA pass:
-
-```mermaid
-flowchart TD
-    Coord["Coordinator (Architecture, Integration, Verification & Release Gates)"]
-    Coord --> A1["Backend, Plugin, Docs & Test Engineer (server/, tests/, scripts/, skills/, docs/)"]
-    Coord --> A2["Procedural Pixel-Art Engineer (tools/, public/assets/)"]
-    Coord --> A3["Waddle Dee Town Stage & Roster UI Engineer (public/index.html, css/, js/)"]
-    A1 --> QA["Integration & Visual E2E Verification (npm test, art:verify, test:e2e)"]
-    A2 --> QA
-    A3 --> QA
-```
+> **Current state:** Core multi-harness bridge, hooks, edit-lock guard, Town Canvas, Delivery Desk, static guardrails, dev-only TypeScript checking, and headless Chrome E2E are shipped on `main`.
 
 ---
 
-## 2. Phased Delivery Roadmap
+## Completed Milestones
 
-### Phase 0 — SDLC Foundation & Repository Governance (Complete)
-- Structured repository documentation (`docs/BUSINESS_PLAN.md`, `docs/ARCHITECTURE.md`, `docs/CAST_ROSTER.md`, `docs/ROADMAP.md`, `docs/SPRITE_PACK_SPEC.md`, `docs/TESTING.md`).
-- Zero-dependency `package.json`, `.gitignore`, `LICENSE` (MIT with Pixel Office attribution), `CONTRIBUTING.md`, and CI workflow.
+### v1.0 — Local-First Core & 39-Sprite Town Plaza
+- Zero-dependency Node.js 18+ loopback bridge (`127.0.0.1:8793`) with HTTP/SSE and strict CSP.
+- Deterministic 39-sprite procedural pixel-art cast (Kirby coordinator + 24 distinct characters + 6 color variants + 8 Spray Paint overflows) and outdoor Waddle Dee Town / Green Greens canvas.
+- Accessible synchronized `#agent-roster`, searchable/filterable task & history `#drawer`, and stall watchdog.
+- Automated `art:verify` sprite QA and multi-agent headless Chrome CDP E2E matrix.
 
-### Phase 1 — Modular Core Engine & Canonical 39-Sprite Cast Allocator (Complete)
-- **Backend (`server/`):**
-  - Clean modular architecture: `cast-allocator.mjs`, `pack-loader.mjs`, `session-store.mjs`, `adapters/codex-jsonl.mjs`, `adapters/demo-swarm.mjs`, `adapters/replay.mjs`, `server.mjs`, `mcp.mjs`.
-  - Canonical 39-sprite Kirby cast (`kirby` Coordinator + 24 distinct Kirby characters + 6 primary Kirby color variants + 8 Spray Paint Kirby overflow palettes).
-  - Supports `--demo --agents 1|8|16|24|30+`, `--replay`, `--pack`, `--stall-minutes`, and `--port <N>` (default `8793`, keeping `8791` free for upstream Pixel Office).
-  - Multi-session discovery & switching (`/api/sessions`, `/api/sessions/select`) and replay controls (`/api/replay`).
-- **Unit Tests (`tests/unit/`):**
-  - `node --test` suites + anonymized JSONL fixtures covering 256KB `session_meta` headers, `bornAt` fork filtering, encrypted `gAAAA...` spawn hint fallback, sticky 39-sprite cast allocation, `~/.kirby-agents/packs/` validation, stall watchdog transitions, and HTTP/SSE contracts.
+### v1.1 — Multi-Harness Hooks, Edit-Lock Guard & Delivery Desk
+- Shared lifecycle hook relay (`hooks/kirby-hook.mjs` + `server/hook-ingest.mjs`) alongside 5 read-only transcript adapters (`codex`, `claude-code`, `antigravity`, `opencode`, `gemini-cli`).
+- Cross-harness `PreToolUse` edit-lock registry (`warn` / `block` / `off`) with normalized Windows & POSIX file identities (`server/edit-locks.mjs`).
+- Town-first narrow sidebar framing, **Delivery Desk** with clickable artifact links, **Star Gate** approval flags, **Meeting Mode** / `--redact`, and **Calm Digest** pacing.
+- `npm run setup` / `npm run doctor` CLI with `.bak` backups and clean uninstall.
 
-### Phase 2 — Waddle Dee Town / Green Greens Art & Responsive Plaza UI (In Progress / Wave 2)
-- **Procedural Art Pipeline (`tools/` + `public/assets/`):**
-  - `pixel_art.py`, `cast_specs.py`, `draw_cast.py`, `draw_town_scene.py`, `verify_sprites.py`.
-  - All 39 canonical Kirby sprites with 9-frame pose strips (`936×128`) and crisp portraits (`128×128`).
-  - Outdoor **Waddle Dee Town Plaza / Green Greens** art: sunlit rolling hills, cobblestone paths, 8 wooden **Craft Stalls**, **Star Meadow Pads**, **Waddle Dee Café**, and **Kirby's Warp Star Pavilion**.
-- **Frontend Plaza & Roster UI (`public/`):**
-  - Canvas 2D renderer for Waddle Dee Town Plaza with celebratory Warp Star Pavilion hops, Craft Stall promotion, Star Meadow Pads for agents 9–30+, Waddle Dee Café ZZZ rest spots, and `stalled` / `failed` cloud bubble moods.
-  - Accessible `#agent-roster` with search, status filter pills (`All`, `Working`, `Done`, `Failed`, `Stalled`), keyed DOM diffing, keyboard navigation (`Enter`/`Space`/`Escape`), and XSS-safe `#drawer`.
-  - Verified responsive layout down to `360px` sidebar width + `@media (prefers-reduced-motion: reduce)`.
-- **Headless Visual E2E (`tests/e2e/verify-kirby-agents.mjs`):**
-  - Automated Chrome CDP matrix across **1, 8, 16, and 30-agent** scenarios at desktop (`1440×930`) and narrow sidebar (`380×900` & `460×900`), outputting `kirby-agents-16-desktop.png`, `kirby-agents-30-desktop.png`, `kirby-agents-30-sidebar.png`, and `kirby-agents-30-drawer.png`.
-
-### Phase 3 — Cross-Platform Packaging, Plugin & Replay Polish (Complete)
-- Windows `scripts/install.ps1` and macOS/Linux `scripts/install.sh` launchers with `KIRBY_AGENTS_PORT` and health checks.
-- Codex plugin manifest (`.codex-plugin/plugin.json`), `.mcp.json` (`kirby-agents`), MCP tools (`kirby_agents_status`, `kirby_agents_demo`), and `skills/kirby-agents/SKILL.md`.
-- Release packaging (`npm run pack`) generating `dist/kirby-agents-v1.0.0.tar.gz` + SHA-256 checksum.
-
-### Phase 4 — Future Enhancements (Post-v1.0)
-- 1-click **Snapshot / Replay Export** with optional privacy redaction toggle.
-- Additional outdoor Dream Land seasonal themes (Starlight Meadow night mode, Shiver Star snow mode, Halberd deck).
-- Pluggable adapters for additional multi-agent harnesses (Claude Code, OpenCode, generic MCP event push).
+### v1.2 — Hardening, Type Checking & UX Cleanup
+- Adapter performance & memory hardening: `indexTtlMs` revision caching across Claude Code, Gemini CLI, and OpenCode; shared `server/adapters/io.mjs` & `server/adapters/jsonl-tail.mjs`; OpenCode SQLite `data_version` + WAL handling; `createLiveIngestion` replacing the manual store proxy.
+- Model attribution across all 5 harnesses + Codex turn-outcome lifecycle tracking (late-event immunity).
+- **Harness engineering:** `dom-id-parity` static guardrail, modular splits (`scene-fallback.js`, `sidebar-register.mjs`), graceful `SIGINT`/`SIGTERM` shutdown, and dev-only `tsc -p jsconfig.json --noEmit` (runtime remains zero-dependency).
+- **UX polish:** Two-step **Harness → Session** dropdown filter (render-key guarded, `<optgroup>` grouping, 20-item recency cap) + client-only **`All` / `Active`** canvas toggle + `multi-harness-dropdown` E2E scenario.
 
 ---
 
-## 3. Definition of Done (Every Milestone PR)
+## Next Up (Open PRs / Planned)
 
-- [ ] Zero runtime dependencies added to the core Node bridge (keeps startup < 100ms and offline-safe).
-- [ ] `npm run check` passes across all JS/MJS files.
-- [ ] `npm test` passes across all unit tests (cast allocator, session store, Codex JSONL adapter).
-- [ ] `npm run art:verify` passes across all 39 canonical Kirby sprites.
-- [ ] `npm run test:e2e` passes across 1, 8, 16, and 30-agent scenarios (desktop + sidebar) with 0 console errors and inspected screenshots.
-- [ ] Documentation (`README.md`, `docs/`) stays 1:1 with code changes.
+- **Branch & PR workflow rule** in `AGENTS.md` + GitHub branch protection on `main`.
+- **Unified `Controls` popover & narrow-sidebar parity** (move secondary topbar controls into a native `popover="auto"` menu reachable at `<= 600px`, remove duplicated Delivery Desk quick-controls).
+- **All-Town default & `/api/doctor` readiness chips** (surface cross-harness collisions by default under `--harness auto` and show setup status in the idle state).
+- **Close the action loop:** Editor deep links (`vscode://`, `cursor://`, `windsurf://`) on file chips + `✓ Dismiss Alert` action (`POST /api/agents/dismiss`) for stalled/failed/approval workers.
+- **Small follow-ups:** Editor scheme selector inside `Controls`, stop `setup-cli.mjs` from auto-installing frozen `opencode-plugin/`, and dogfood daily before adding further scope.
+
+---
+
+## Deliberately Frozen (Out of Active Scope)
+
+To prevent solo/AI maintenance bloat, these surfaces stay isolated and syntax-checked but receive **no new features**:
+- `opencode-plugin/`
+- `vscode-extension/`
+- `server/adapters/replay.mjs`
+- `server/notifier.mjs`
+- `server/pack-loader.mjs`
+- Additional sprites, seasonal themes, or duplicating the full web UI inside `server/mcp-app-ui.mjs`.
+
+---
+
+## Definition of Done (Every PR)
+
+- [ ] Branched off `main` (no direct pushes to `main`).
+- [ ] Zero runtime dependencies added (`package.json` `dependencies` stays empty).
+- [ ] Frozen surfaces left untouched unless explicitly requested.
+- [ ] `npm run check` passes (syntax + static guardrails + `tsc --noEmit`).
+- [ ] `npm test` passes (unit, guardrail, and property-based tests).
+- [ ] `npm run test:e2e` passes for UI changes (0 console errors).
+- [ ] `npm run art:verify` passes if assets changed.
+- [ ] Docs stay accurate to shipped behavior.
