@@ -19,15 +19,17 @@
     </div>
 
     <div class="topbar-controls">
-      <div class="session-picker desktop-only">
-        <label class="sr-only" for="harness-filter">Filter sessions by harness</label>
-        <select id="harness-filter" class="control-select control-select-harness hidden" aria-label="Filter sessions by harness">
-          <option value="all">All tools</option>
-        </select>
-        <label class="sr-only" for="session-select">Active session</label>
-        <select id="session-select" class="control-select" aria-label="Switch root session">
-          <option value="">Live session</option>
-        </select>
+      <div id="topbar-session-slot" class="topbar-session-slot desktop-only">
+        <div id="session-picker" class="session-picker">
+          <label class="sr-only" for="harness-filter">Filter sessions by harness</label>
+          <select id="harness-filter" class="control-select control-select-harness hidden" aria-label="Filter sessions by harness">
+            <option value="all">All tools</option>
+          </select>
+          <label class="sr-only" for="session-select">Active session</label>
+          <select id="session-select" class="control-select" aria-label="Switch root session">
+            <option value="">Live session</option>
+          </select>
+        </div>
       </div>
 
       <div id="replay-controls" class="replay-controls hidden" role="group" aria-label="Replay playback controls">
@@ -45,34 +47,53 @@
       </div>
 
       <div class="topbar-pills">
-        <button id="mode-toggle" type="button" class="btn-ghost desktop-only" title="Cycle view style: Auto (per agent), Studio (Knowledge Work), or Code (SWE)" aria-label="Switch display mode">
-          <span aria-hidden="true">✦</span> <span id="mode-label">Auto</span>
-        </button>
-        <button id="privacy-toggle" type="button" class="btn-ghost desktop-only" aria-pressed="false" title="Toggle Meeting / Screen-Share Mode (hides sensitive prompts, links, and filenames while keeping animations live)">
-          <span aria-hidden="true">🔒</span> <span id="privacy-label">Share Safe</span>
-        </button>
-        <button id="pacing-toggle" type="button" class="btn-ghost desktop-only" title="Cycle Focus Pacing: Calm Digest (chime on gate or crew finish), Live Alerts, or Quiet (silent)" aria-label="Switch focus pacing">
-          <span aria-hidden="true">☾</span> <span id="pacing-label">Calm</span>
-        </button>
-        <button id="layout-toggle" type="button" class="btn-ghost desktop-only" title="Cycle layout: Town focus, Auto split, or Roster grid" aria-label="Switch layout mode">
-          <span aria-hidden="true">⊞</span> <span id="layout-label">Town</span>
-        </button>
-        <button id="resting-toggle" type="button" class="btn-ghost desktop-only" aria-pressed="false" title="Toggle hiding settled resting workers on the town canvas (Roster and Delivery Desk still keep full history)">
-          <span aria-hidden="true">💤</span> <span id="resting-label">All</span>
-        </button>
         <button id="inbox-btn" type="button" class="btn-ghost" aria-haspopup="dialog" aria-expanded="false" title="Open Kirby's Delivery Desk">
           <span aria-hidden="true">★</span> <span class="btn-label-desktop">Desk</span> <span id="inbox-count" class="count-badge">0</span>
         </button>
         <button id="roster-toggle" type="button" class="btn-ghost" aria-controls="roster-panel" aria-expanded="false" title="Toggle Star Ally Roster">
           <span aria-hidden="true">☰</span> <span class="roster-toggle-label">Roster</span> <span id="agent-count" class="count-badge count-badge-muted">0</span><span id="roster-alert-dot" class="alert-dot hidden" aria-hidden="true"></span>
         </button>
-        <button id="sound-toggle" type="button" class="btn-ghost desktop-only" aria-pressed="false" title="Toggle completion and alert chimes">
-          <span aria-hidden="true">♪</span> <span id="sound-label">Muted</span>
+        <button id="privacy-toggle" type="button" class="btn-ghost" aria-pressed="false" title="Toggle Meeting / Screen-Share Mode (hides sensitive prompts, links, and filenames while keeping animations live)" aria-label="Toggle Meeting Mode">
+          <span aria-hidden="true">🔒</span> <span id="privacy-label" class="btn-label-desktop">Share Safe</span>
         </button>
-        <button id="notify-toggle" type="button" class="btn-ghost desktop-only" aria-pressed="false" title="Toggle desktop OS notifications for approvals, failures, stalls, and conflicts">
-          <span aria-hidden="true">!</span> <span id="notify-label">Alerts Off</span>
+        <button id="settings-toggle" type="button" class="btn-ghost" popovertarget="settings-popover" title="View, alerts, and session controls" aria-label="View and alert controls">
+          <span aria-hidden="true">⚙</span> <span class="btn-label-desktop">Controls</span>
         </button>
         <span id="redact-pill" class="pill pill-warn hidden desktop-only" title="Sensitive text and file paths are redacted by server">Redacted</span>
+      </div>
+
+      <div id="settings-popover" popover="auto" class="settings-popover" aria-label="View, alerts, and session controls">
+        <div id="settings-session-slot" class="settings-section hidden">
+          <div class="settings-section-title">Session</div>
+        </div>
+        <div class="settings-section">
+          <div class="settings-section-title">View</div>
+          <div class="settings-grid">
+            <button id="layout-toggle" type="button" class="btn-ghost" title="Cycle layout: Town focus, Auto split, or Roster grid" aria-label="Switch layout mode">
+              <span aria-hidden="true">⊞</span> <span id="layout-label">Town</span>
+            </button>
+            <button id="resting-toggle" type="button" class="btn-ghost" aria-pressed="false" title="Toggle hiding settled resting workers on the town canvas (Roster and Delivery Desk still keep full history)">
+              <span aria-hidden="true">💤</span> <span id="resting-label">All</span>
+            </button>
+            <button id="mode-toggle" type="button" class="btn-ghost" title="Cycle view style: Auto (per agent), Studio (Knowledge Work), or Code (SWE)" aria-label="Switch display mode">
+              <span aria-hidden="true">✦</span> <span id="mode-label">Auto</span>
+            </button>
+          </div>
+        </div>
+        <div class="settings-section">
+          <div class="settings-section-title">Alerts &amp; Sound</div>
+          <div class="settings-grid">
+            <button id="pacing-toggle" type="button" class="btn-ghost" title="Cycle Focus Pacing: Calm Digest (chime on gate or crew finish), Live Alerts, or Quiet (silent)" aria-label="Switch focus pacing">
+              <span aria-hidden="true">☾</span> <span id="pacing-label">Calm</span>
+            </button>
+            <button id="sound-toggle" type="button" class="btn-ghost" aria-pressed="false" title="Toggle completion and alert chimes">
+              <span aria-hidden="true">♪</span> <span id="sound-label">Muted</span>
+            </button>
+            <button id="notify-toggle" type="button" class="btn-ghost" aria-pressed="false" title="Toggle desktop OS notifications for approvals, failures, stalls, and conflicts">
+              <span aria-hidden="true">!</span> <span id="notify-label">Alerts Off</span>
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   </header>
@@ -121,6 +142,7 @@
           <div class="overlay-card">
             <h2>Waiting for Kirby Agents…</h2>
             <p>Start a multi-agent task in Codex, Claude Code, Antigravity, OpenCode, or Gemini CLI to watch Star Allies arrive in Waddle Dee Town, or preview with <code>npm run demo:hybrid</code>.</p>
+            <div id="idle-doctor" class="idle-doctor" aria-live="polite"></div>
           </div>
         </div>
 
@@ -303,11 +325,6 @@
       <div class="inbox-summary-bar">
         <span id="inbox-summary-text" class="inbox-summary-text">0 ready · 0 at gate</span>
         <button id="inbox-mark-seen" type="button" class="btn-action btn-action-sm hidden">Mark seen</button>
-      </div>
-      <div class="inbox-quick-controls" role="group" aria-label="Quick presentation and pacing controls">
-        <button id="inbox-mode-toggle" type="button" class="btn-action btn-action-sm" title="Switch view style between Auto, Studio (Knowledge Work), and Code (SWE)">Mode: Auto</button>
-        <button id="inbox-privacy-toggle" type="button" class="btn-action btn-action-sm" aria-pressed="false" title="Toggle Meeting / Screen-Share Mode to hide sensitive text & links">🔒 Share: Off</button>
-        <button id="inbox-pacing-toggle" type="button" class="btn-action btn-action-sm" title="Cycle Focus Pacing: Calm Digest, Live Alerts, or Quiet">☾ Calm</button>
       </div>
       <div id="inbox-filters" class="inbox-filters" role="group" aria-label="Filter deliverables">
         <button type="button" class="filter-btn active" data-inbox-filter="all" aria-pressed="true">All</button>

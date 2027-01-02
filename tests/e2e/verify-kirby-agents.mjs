@@ -205,7 +205,29 @@ async function runSidebarPrototypeScenario(cdp, serverPort) {
     const canvasRatio = await cdp.evaluate(
       "document.querySelector('#office-canvas').getBoundingClientRect().height / window.innerHeight"
     );
-    assert.ok(canvasRatio >= 0.85, `Expected canvas to fill >=85% height in sidebar, got ${canvasRatio.toFixed(2)}`);
+    assert.ok(canvasRatio >= 0.90, `Expected canvas to fill >=90% height in sidebar, got ${canvasRatio.toFixed(2)}`);
+
+    // Verify narrow-sidebar parity: Controls popover exposes session picker, sound, notify, and resting toggles
+    await cdp.evaluate("document.querySelector('#settings-toggle')?.click()");
+    await sleep(80);
+    const popoverParity = await cdp.evaluate(`(() => {
+      const pop = document.querySelector('#settings-popover');
+      const slot = document.querySelector('#settings-session-slot');
+      return {
+        open: Boolean(pop && pop.matches(':popover-open')),
+        hasSessionSelect: Boolean(slot && !slot.classList.contains('hidden') && slot.querySelector('#session-select')),
+        hasSound: Boolean(pop && pop.querySelector('#sound-toggle')),
+        hasNotify: Boolean(pop && pop.querySelector('#notify-toggle')),
+        hasResting: Boolean(pop && pop.querySelector('#resting-toggle')),
+      };
+    })()`);
+    assert.equal(popoverParity.open, true, "Controls popover should open at 400x840");
+    assert.equal(popoverParity.hasSessionSelect, true, "Session picker should move into Controls popover at 400x840");
+    assert.equal(popoverParity.hasSound, true, "Sound toggle should be reachable in Controls popover at 400x840");
+    assert.equal(popoverParity.hasNotify, true, "Notify toggle should be reachable in Controls popover at 400x840");
+    assert.equal(popoverParity.hasResting, true, "Hide-resting toggle should be reachable in Controls popover at 400x840");
+    await cdp.evaluate("document.querySelector('#settings-popover')?.hidePopover?.()");
+    await sleep(60);
 
     const benchWorkers = dbg.agents.filter((a) => a.onDesk && a.state === "working" && !a.waitingForInput);
     const delivering = dbg.agents.filter((a) => a.state === "delivering" || a.state === "celebrating");
@@ -559,10 +581,10 @@ async function runHybridDeskScenario(cdp, serverPort, expectedSidebarScale = nul
     await cdp.screenshot(path.join(ARTIFACT_DIR, "prototype-pavilion-desk.png"));
 
     // Test 1-click Meeting / Screen-Share Mode toggle (masks prompts/links & keeps 0 overflow)
-    await cdp.evaluate("document.querySelector('#inbox-privacy-toggle')?.click()");
+    await cdp.evaluate("document.querySelector('#privacy-toggle')?.click()");
     await sleep(160);
     const privDbg = await collectAndVerifyUiInvariants(cdp);
-    assert.equal(privDbg.privacyMode, true, "Meeting Mode should activate via #inbox-privacy-toggle");
+    assert.equal(privDbg.privacyMode, true, "Meeting Mode should activate via #privacy-toggle");
     const privCheck = await cdp.evaluate(`(() => ({
       overflow: document.documentElement.scrollWidth <= window.innerWidth,
       pillVisible: !document.querySelector('#privacy-pill')?.classList.contains('hidden'),
@@ -576,22 +598,26 @@ async function runHybridDeskScenario(cdp, serverPort, expectedSidebarScale = nul
     await cdp.screenshot(path.join(ARTIFACT_DIR, "prototype-meeting-mode.png"));
 
     // Turn Meeting Mode back off and verify links return
-    await cdp.evaluate("document.querySelector('#inbox-privacy-toggle')?.click()");
+    await cdp.evaluate("document.querySelector('#privacy-toggle')?.click()");
     await sleep(120);
     assert.equal((await collectAndVerifyUiInvariants(cdp)).privacyMode, false, "Meeting Mode should toggle back off");
     const restoredLinks = await cdp.evaluate("document.querySelectorAll('#inbox-drawer a.artifact-link-btn').length");
     assert.ok(restoredLinks >= 3, "Artifact links should restore after turning Meeting Mode off");
 
-    // Cycle Focus Pacing: calm -> all -> quiet -> calm
-    await cdp.evaluate("document.querySelector('#inbox-pacing-toggle')?.click()");
+    // Open unified Controls popover (works at 400x840 sidebar width!) and cycle Focus Pacing: calm -> all -> quiet -> calm
+    await cdp.evaluate("document.querySelector('#settings-toggle')?.click()");
+    await sleep(80);
+    await cdp.evaluate("document.querySelector('#pacing-toggle')?.click()");
     await sleep(80);
     assert.equal((await collectAndVerifyUiInvariants(cdp)).focusPacing, "all");
-    await cdp.evaluate("document.querySelector('#inbox-pacing-toggle')?.click()");
+    await cdp.evaluate("document.querySelector('#pacing-toggle')?.click()");
     await sleep(80);
     assert.equal((await collectAndVerifyUiInvariants(cdp)).focusPacing, "quiet");
-    await cdp.evaluate("document.querySelector('#inbox-pacing-toggle')?.click()");
+    await cdp.evaluate("document.querySelector('#pacing-toggle')?.click()");
     await sleep(80);
     assert.equal((await collectAndVerifyUiInvariants(cdp)).focusPacing, "calm");
+    await cdp.evaluate("document.querySelector('#settings-popover')?.hidePopover?.()");
+    await sleep(60);
 
     // Test 1-click Jump to Thread on Star Gate card
     const jumpThreadResult = await cdp.evaluate(`(() => {
@@ -624,16 +650,20 @@ async function runHybridDeskScenario(cdp, serverPort, expectedSidebarScale = nul
     assert.equal(afterSeen.unreadDeliverablesCount, 0, "Mark seen should clear unread count");
     assert.ok(afterSeen.pavilionCatchUpLabel.includes("gate"), `Expected gate-only catch-up pill after Mark seen, got "${afterSeen.pavilionCatchUpLabel}"`);
 
-    // Cycle display mode Auto -> Studio -> Code -> Auto
-    await cdp.evaluate("document.querySelector('#inbox-mode-toggle')?.click()");
+    // Cycle display mode Auto -> Studio -> Code -> Auto via unified Controls popover
+    await cdp.evaluate("document.querySelector('#settings-toggle')?.click()");
+    await sleep(80);
+    await cdp.evaluate("document.querySelector('#mode-toggle')?.click()");
     await sleep(80);
     assert.equal((await collectAndVerifyUiInvariants(cdp)).displayMode, "knowledge");
-    await cdp.evaluate("document.querySelector('#inbox-mode-toggle')?.click()");
+    await cdp.evaluate("document.querySelector('#mode-toggle')?.click()");
     await sleep(80);
     assert.equal((await collectAndVerifyUiInvariants(cdp)).displayMode, "swe");
-    await cdp.evaluate("document.querySelector('#inbox-mode-toggle')?.click()");
+    await cdp.evaluate("document.querySelector('#mode-toggle')?.click()");
     await sleep(80);
     assert.equal((await collectAndVerifyUiInvariants(cdp)).displayMode, "auto");
+    await cdp.evaluate("document.querySelector('#settings-popover')?.hidePopover?.()");
+    await sleep(60);
 
     // Jump & Inspect on Star Gate card opens adaptive Knowledge Work drawer with Jump to Source button
     await cdp.evaluate("document.querySelector('#inbox-gate-list .btn-action')?.click()");
@@ -787,7 +817,9 @@ async function runMultiHarnessDropdownCheck(cdp) {
     assert.equal(restored.value, codexSessionId);
     assert.deepEqual(restored.optgroups.sort(), ["Codex", "Gemini CLI"]);
 
-    // Verify resting-toggle switches All -> Active cleanly.
+    // Verify resting-toggle switches All -> Active cleanly inside the Controls popover.
+    await cdp.evaluate("document.querySelector('#settings-toggle').click()");
+    await sleep(60);
     await cdp.evaluate("document.querySelector('#resting-toggle').click()");
     const restingState = await cdp.evaluate(`({
       label: document.querySelector('#resting-label').textContent,

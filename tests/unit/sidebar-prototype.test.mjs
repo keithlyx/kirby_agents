@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { parseArgs } from "../../server/server.mjs";
+import { parseArgs, startServer } from "../../server/server.mjs";
 import { createSessionStore } from "../../server/session-store.mjs";
 import { createDemoSwarmAdapter } from "../../server/adapters/demo-swarm.mjs";
 import { checkUiDebugInvariants } from "../../server/lifecycle-spec.mjs";
@@ -68,4 +68,26 @@ test("checkUiDebugInvariants catches Star Gate slot collisions", () => {
     ],
   });
   assert.ok(violations.some((v) => v.includes("Star Gate collision on slot 0")));
+});
+
+test("parseArgs defaults --harness auto to All-Town mode and supports --single-session", () => {
+  assert.equal(parseArgs([]).allSessions, true);
+  assert.equal(parseArgs(["--single-session"]).allSessions, false);
+  assert.equal(parseArgs(["--harness", "codex"]).allSessions, false);
+  assert.equal(parseArgs(["--harness", "codex", "--all-sessions"]).allSessions, true);
+});
+
+test("GET /api/doctor returns harness readiness and omits repoRoot in --redact mode", async () => {
+  const srv = await startServer({ port: 0, demo: true, agents: 1, redact: true, noSidebar: true, quiet: true });
+  try {
+    const res = await fetch(`${srv.url}/api/doctor`);
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.ok, true);
+    assert.ok(data.harnesses && typeof data.harnesses === "object");
+    assert.ok("gemini-cli" in data.harnesses);
+    assert.equal("repoRoot" in data, false);
+  } finally {
+    await srv.close();
+  }
 });

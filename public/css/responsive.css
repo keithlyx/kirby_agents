@@ -98,8 +98,13 @@
 
   .btn-ghost {
     font-size: 11px;
-    padding: 3px 7px;
+    padding: 3px 6px;
     gap: 3px;
+  }
+
+  .settings-popover {
+    width: calc(100vw - 16px);
+    max-width: 340px;
   }
 
   .pill {

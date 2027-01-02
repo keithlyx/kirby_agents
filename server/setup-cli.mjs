@@ -313,6 +313,7 @@ export async function runDoctor({
   port = 8793,
   homeDir = os.homedir(),
   repoRoot = DEFAULT_REPO_ROOT,
+  skipHealthProbe = false,
 } = {}) {
   const [major, minor] = process.versions.node.split(".").map(Number);
   const nodeOk = major >= 18;
@@ -346,7 +347,9 @@ export async function runDoctor({
     }
   }
 
-  const health = await probeHealth(port);
+  const health = skipHealthProbe
+    ? { ok: true, running: true, status: 200 }
+    : await probeHealth(port);
   return {
     node: { version: process.versions.node, ok: nodeOk, sqliteOk },
     repoRoot,
@@ -370,6 +373,10 @@ export async function runDoctor({
       opencode: {
         present: fs.existsSync(ocDir),
         pluginConfigured: hasKirbyPlugin(path.join(ocDir, "opencode.json")),
+      },
+      "gemini-cli": {
+        present: fs.existsSync(path.join(homeDir, ".gemini", "tmp")),
+        hooksConfigured: false,
       },
     },
     bridge: { port, url: `http://127.0.0.1:${port}/`, ...health },

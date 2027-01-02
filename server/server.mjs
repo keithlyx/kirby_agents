@@ -27,6 +27,7 @@ import { createReplayAdapter } from "./adapters/replay.mjs";
 import { ingestHookEvent } from "./hook-ingest.mjs";
 import { createWebhookNotifier } from "./notifier.mjs";
 import { registerSidebar } from "./sidebar-register.mjs";
+import { runDoctor } from "./setup-cli.mjs";
 
 export { registerSidebar };
 
@@ -67,6 +68,7 @@ export function parseArgs(argv = []) {
 
   const rawCollisionMode = String(opt("collision-mode", process.env.KIRBY_AGENTS_COLLISION_MODE || "warn")).toLowerCase();
   const collisionMode = ["warn", "block", "off"].includes(rawCollisionMode) ? rawCollisionMode : "warn";
+  const harness = String(opt("harness", "auto")).toLowerCase();
 
   return {
     port: Number(opt("port", 8793)),
@@ -76,13 +78,13 @@ export function parseArgs(argv = []) {
     scenario: opt("scenario", null),
     replay: opt("replay", null),
     speed: Number(opt("speed", 20)),
-    harness: String(opt("harness", "auto")),
+    harness,
     sessionsDir: opt("sessions-dir", path.join(os.homedir(), ".codex", "sessions")),
     antigravityDir: opt("antigravity-dir", null),
     opencodeDir: opt("opencode-dir", defaultOpenCodeDir()),
     claudeDir: opt("claude-dir", path.join(os.homedir(), ".claude", "projects")),
     geminiDir: opt("gemini-dir", path.join(os.homedir(), ".gemini", "tmp")),
-    allSessions: argv.includes("--all-sessions"),
+    allSessions: argv.includes("--all-sessions") || (harness === "auto" && !argv.includes("--single-session")),
     redact: argv.includes("--redact") || process.env.KIRBY_AGENTS_REDACT === "1",
     webhookUrl: String(opt("webhook-url", process.env.KIRBY_AGENTS_WEBHOOK_URL || "")),
     collisionMode,
@@ -163,6 +165,8 @@ export async function startServer(options = {}) {
   } = options;
 
   const startedAtMs = Date.now();
+  let doctorCache = null;
+  let doctorCacheAt = 0;
   const resolvedPublicDir = path.resolve(publicDir);
   const packLoader = loadSpritePack({ packName: pack, packDir });
   const castAllocator = createCastAllocator({
@@ -331,6 +335,23 @@ export async function startServer(options = {}) {
       }
       const result = store.dismissAgent(agentId);
       sendJson(res, result.ok ? 200 : (result.error === "Agent not found" ? 404 : 400), result);
+      return;
+    }
+
+    if (method === "GET" && pathname === "/api/doctor") {
+      const nowMs = Date.now();
+      if (!doctorCache || nowMs - doctorCacheAt > 30000) {
+        const currentAddr = server.address();
+        const currentPort = typeof currentAddr === "object" && currentAddr ? currentAddr.port : port;
+        doctorCache = await runDoctor({ port: currentPort, skipHealthProbe: true });
+        doctorCacheAt = nowMs;
+      }
+      if (redact) {
+        const { repoRoot: _omit, ...safeDoctor } = doctorCache;
+        sendJson(res, 200, { ok: true, ...safeDoctor });
+      } else {
+        sendJson(res, 200, { ok: true, ...doctorCache });
+      }
       return;
     }
 
