@@ -258,12 +258,14 @@ export function createStageHud({ canvas, stageWrapEl, office, camera, roster, ge
     const hit = office.hitTestWorker(pt.x, pt.y);
     if (hit) {
       ev.preventDefault();
+      hideHoverTip();
       hit.giveTreat(pickRandomTreat(), performance.now());
       chimes?.play("treat");
       return;
     }
     if (office.hitTestPavilion(pt.x, pt.y)) {
       ev.preventDefault();
+      hideHoverTip();
       office.coordinator.giveTreat(pickRandomTreat(), performance.now());
       chimes?.play("treat");
     }

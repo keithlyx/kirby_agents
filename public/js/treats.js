@@ -5,7 +5,7 @@ import { drawStarShape } from "./town-props.js";
 
 /** @type {readonly ("coffee" | "tomato" | "star")[]} */
 export const TREAT_KINDS = Object.freeze(["coffee", "tomato", "star"]);
-export const TREAT_DURATION_MS = 1350;
+export const TREAT_DURATION_MS = 1800;
 export const TREAT_POP_MS = 420;
 const TREAT_HOP_WINDOW_MS = 380;
 
