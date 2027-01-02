@@ -1,8 +1,8 @@
 # Kirby Agents
 
-**One calm, local pixel-art town to watch all your AI coding agents work, collaborate, and deliver — in real time.**
+A local web dashboard that displays parallel AI coding agents from **Codex**, **Claude Code**, **Antigravity**, **OpenCode**, and **Gemini CLI** in one pixel-art town.
 
-Works with **Codex · Claude Code · Antigravity · OpenCode · Gemini CLI** · **Node.js 18+** · **Zero runtime dependencies**.
+Runs on `127.0.0.1` with **Node.js 18+** and **zero runtime dependencies**.
 
 ![Kirby Agents — 30 concurrent agents in Waddle Dee Town Plaza](docs/images/town-30-desktop.png)
 
@@ -12,59 +12,57 @@ Works with **Codex · Claude Code · Antigravity · OpenCode · Gemini CLI** · 
 
 ---
 
-## Why Kirby Agents
+## What It Does
 
-Once you start running parallel AI agents across multiple tools, terminal tabs quickly turn into a wall of interleaved logs. It's easy to miss an approval prompt, overlook two agents editing the same file, or forget which worker actually finished. **Kirby Agents** puts every active run in one glanceable town — or a narrow IDE sidebar — so you can stay in flow without babysitting every tab.
+When multiple AI agents run in parallel across different tools, terminal logs get hard to follow. Kirby Agents reads live events and local logs from all five tools and renders each worker as a character in a desktop window or narrow IDE sidebar.
 
-- **See every tool in one town:** Live sessions from Codex, Claude Code, Antigravity, OpenCode, and Gemini CLI appear together by default, with a **Harness → Session** filter and an **`All` / `Active`** toggle to keep crowded runs readable.
-- **Catch file-edit collisions early:** Built-in cross-tool edit-lock detection warns or blocks when two agents try to modify the same file at the same time.
-- **Never miss a blocked approval or stall:** **Star Gate** surfaces waiting permission requests, the stall watchdog flags silent workers, **Calm Digest** waits until a crew finishes or blocks before chiming, and **`✓ Dismiss Alert`** clears stale alerts in one click.
-- **Share your screen safely:** Toggle 1-click **Meeting Mode** (`Share Safe`) or start with `--redact` to blur paths, prompts, and outputs while keeping live status readable.
-- **Jump straight to the work:** **Delivery Desk** gathers completed summaries and links in one inbox, and file chips open directly in **VS Code, Cursor, or Windsurf** (with automatic clipboard copy fallback).
-
-39 procedurally generated pixel-art characters give every worker a consistent, recognizable identity across reconnects — so even a 30-agent run stays legible at a glance.
+- **Multi-tool view:** Displays active sessions from all five tools together by default, with a **Harness → Session** filter and an **`All` / `Active`** toggle to hide resting workers.
+- **File-edit lock guard:** Detects when two agents edit the same file at the same time and warns or blocks the second edit.
+- **Approval and stall alerts:** **Star Gate** flags pending permission prompts, a watchdog marks inactive workers as stalled, **Calm Digest** batches notifications until a run finishes or blocks, and **`✓ Dismiss Alert`** clears stale alerts.
+- **Screen-share redaction:** **Meeting Mode** (`Share Safe`) and `--redact` mask file paths, prompts, and outputs while keeping agent status visible.
+- **Deliverables and editor links:** **Delivery Desk** lists completed outputs and links in one panel. File chips open directly in **VS Code**, **Cursor**, or **Windsurf**, with clipboard copy as fallback.
+- **Consistent worker identity:** 39 procedurally generated sprites assign each worker a persistent character across reconnects.
 
 ---
 
 ## Quick Start
 
 ```bash
-# 1. Try it instantly — no AI tool setup required (6-agent hybrid demo)
+# 1. Run a 6-agent demo (no AI tool setup required)
 npm run demo:hybrid
 
-# 2. Auto-detect installed tools & configure hooks/MCP (creates .bak backups)
+# 2. Detect installed tools and configure hooks/MCP (creates .bak backups)
 npm run setup
 
-# 3. Start the live bridge on http://127.0.0.1:8793/
+# 3. Start the local bridge on http://127.0.0.1:8793/
 npm start
 ```
 
-Open `http://127.0.0.1:8793/` in a browser or narrow sidebar pane. Secondary options — layout mode, hiding resting workers, session switching, pacing, sound, and alerts — live inside the compact **Controls** menu.
+Open `http://127.0.0.1:8793/` in a browser or sidebar pane. Layout mode, session switching, resting-worker visibility, pacing, sound, and alert settings are under the **Controls** menu.
 
 <details>
-<summary><strong>More CLI options & verification commands</strong></summary>
+<summary><strong>CLI options and test commands</strong></summary>
 
 ```bash
-# Demo sizes
+# Demo presets
 npm run demo:8
 npm run demo:16
 npm run demo:30
 
-# Setup diagnostics & clean uninstall
+# Diagnostics and uninstall
 npm run doctor
 node server/server.mjs uninstall
 
-# Live monitoring flags
+# Server flags
 node server/server.mjs --port 8793 --single-session         # Follow only the newest root session
-node server/server.mjs --port 8793 --harness codex          # Single harness (codex|claude-code|antigravity|opencode|gemini-cli)
+node server/server.mjs --port 8793 --harness codex          # Watch one tool (codex|claude-code|antigravity|opencode|gemini-cli)
 node server/server.mjs --port 8793 --redact --collision-mode block
-# Open http://127.0.0.1:8793/?kiosk=1 for a full-viewport monitor view
-# Open http://127.0.0.1:8793/?activeOnly=1 to hide settled resting sprites on load
+# Query params: ?kiosk=1 (full viewport), ?activeOnly=1 (hide resting workers on load)
 
-# Checks & tests
-npm run check          # Syntax check + static guardrails + dev-only TypeScript check
+# Verification
+npm run check          # Syntax check, static guardrails, and dev-only TypeScript check
 npm test               # Unit, guardrail, and property-based tests
-npm run art:verify     # Verify all 39 sprites (dimensions, alpha, uniqueness)
+npm run art:verify     # Verify sprite dimensions, alpha channel, and uniqueness
 npm run test:e2e       # Headless Chrome E2E suite (8 scenarios)
 ```
 
@@ -84,8 +82,8 @@ flowchart LR
         T5["Gemini CLI"]
     end
 
-    subgraph Ingest["Ingestion (Primary + Fallback)"]
-        HK["Shared Hook Relay\n(hooks/kirby-hook.mjs)"]
+    subgraph Ingest["Ingestion"]
+        HK["Hook Relay\n(hooks/kirby-hook.mjs)"]
         AD["Read-Only Log Tailers\n(server/adapters/*.mjs)"]
     end
 
@@ -95,7 +93,7 @@ flowchart LR
         HTTP["HTTP / SSE Server\n(127.0.0.1:8793)"]
     end
 
-    subgraph UI["Surfaces"]
+    subgraph UI["Clients"]
         WEB["Canvas 2D Town,\nRoster & Delivery Desk"]
         MCP["MCP App Server\n(server/mcp.mjs)"]
     end
@@ -106,21 +104,21 @@ flowchart LR
     ST --> MCP
 ```
 
-- **Hooks first, read-only logs as fallback:** A compact (~200-line) shared hook relay handles live lifecycle events and file-lock checks; read-only transcript tailers cover tools that aren't emitting hooks.
-- **100% local and private:** Binds strictly to `127.0.0.1`, sets strict CSP headers, and renders all agent text safely without raw HTML injection. No cloud, no account, no telemetry.
-- **Fast and zero-dependency:** No runtime npm packages to audit or keep updated, cached canvas backdrops, throttled streaming updates, and built-in setup readiness indicators on the idle screen.
+- **Hooks with log fallback:** A ~200-line hook relay forwards live lifecycle events and file-lock checks. Read-only log tailers cover tools that do not emit hooks.
+- **Local only:** Binds to `127.0.0.1`, sends strict CSP headers, and renders agent output as plain text without `innerHTML`. No cloud service, account, or telemetry.
+- **Zero runtime dependencies:** Uses Node.js built-ins for the server, caches the canvas backdrop offscreen, throttles streaming output, and shows setup status on the idle screen.
 
 ---
 
-## How It's Tested & Maintained
+## Testing and Quality Checks
 
-- **Dev-only type checking:** `tsc -p jsconfig.json --noEmit` verifies JSDoc types across the server, client, scripts, and tests with zero errors while keeping runtime completely dependency-free.
-- **Automated security & structure guardrails:** `npm run check` runs syntax checks, static safety rules (no unsafe HTML sinks, loopback CSP, zero runtime deps, file-size and module boundaries, and doc/state-machine sync), and keeps changes predictable.
-- **Layered automated tests:** 118 unit and seeded property-based tests cover lifecycle transitions, spatial collision handling, redaction, locks, and adapters — paired with sprite QA (`npm run art:verify`) and an 8-scenario headless Chrome E2E suite covering 1–30 agents, narrow sidebars, Meeting Mode, and multi-tool dropdowns.
+- **Type checking:** `tsc -p jsconfig.json --noEmit` checks JSDoc types across `server/`, `public/js/`, `scripts/`, and `tests/` as a dev-only step.
+- **Static guardrails:** `npm run check` runs syntax checks and static rules for XSS sinks, loopback CSP, zero runtime dependencies, file size limits, module boundaries, and architecture doc sync.
+- **Automated tests:** `npm test` runs 118 unit and property-based tests (lifecycle, spatial layout, redaction, edit locks, adapters). `npm run art:verify` checks all 39 sprites, and `npm run test:e2e` runs 8 headless Chrome E2E scenarios.
 
 ---
 
-## Docs
+## Documentation
 
 - [Product Proposal & Competitive Analysis](docs/BUSINESS_PLAN.md)
 - [System Architecture & API Contract](docs/ARCHITECTURE.md)
@@ -134,6 +132,6 @@ flowchart LR
 
 MIT License — see [LICENSE](LICENSE).
 
-Architecture and initial local-first inspiration credited to [frankshane/pixel-office](https://github.com/frankshane/pixel-office) (MIT).
+Architecture and initial local-first design inspired by [frankshane/pixel-office](https://github.com/frankshane/pixel-office) (MIT).
 
-> **Non-Commercial Notice:** Kirby Agents is an independent, non-commercial fan project. Kirby and related character names/likenesses are trademarks and copyrights of Nintendo / HAL Laboratory, Inc. No affiliation or endorsement is implied; all bundled sprite assets are procedurally generated for personal and educational use.
+> **Non-Commercial Notice:** Kirby Agents is an independent, non-commercial fan project. Kirby and related character names and likenesses are trademarks and copyrights of Nintendo / HAL Laboratory, Inc. No affiliation or endorsement is implied. All bundled sprites are procedurally generated for personal and educational use.
