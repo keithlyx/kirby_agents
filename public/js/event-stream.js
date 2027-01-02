@@ -1,6 +1,11 @@
 /* Kirby Agents — REST API client (/api/state, /api/sessions, /api/replay),
    SSE connection manager, snapshot hydrator, and live event bus. */
 
+import { formatHarnessLabel } from "./ui-format.js";
+
+const MAX_VISIBLE_SESSIONS = 20;
+const SHOW_MORE_VALUE = "__show_more__";
+
 const SSE_EVENT_TYPES = [
   "snapshot",
   "spawn",
@@ -23,6 +28,7 @@ export function createEventStream({
   callbacks,
 }) {
   const {
+    harnessFilterEl = null,
     sessionSelectEl,
     offlineHintEl,
     reloadBtn,
@@ -52,12 +58,61 @@ export function createEventStream({
   let es = null;
   let streamReady = false;
   let retries = 0;
+  let harnessFilter = "all";
+  let showAllOlder = false;
+  try {
+    harnessFilter = globalThis.localStorage?.getItem("kirbyAgents.harnessFilter") || "all";
+  } catch {
+    harnessFilter = "all";
+  }
+
+  function makeSessionOption(s, currentId, privacy, getPrivateIndex) {
+    const opt = document.createElement("option");
+    opt.value = s.id;
+    const prefix = s.active ? "● " : "";
+    const label = privacy
+      ? (s.id === "__all__" ? "All live sessions" : `Private session ${getPrivateIndex()}`)
+      : (s.label || s.id);
+    opt.textContent = `${prefix}${label}`;
+    if (s.id === currentId) opt.selected = true;
+    return opt;
+  }
 
   function renderSessions() {
     if (!sessionSelectEl || !hasSessionList) return;
     const list = appState.sessions;
     const currentId = pendingSessionId ?? listedSessionId ?? appState.sessionId;
     const privacy = isPrivacyActive();
+
+    const allTownEntry = list.find((s) => s.id === "__all__") || null;
+    const realSessions = list.filter((s) => s.id !== "__all__");
+    const harnessCounts = new Map();
+    for (const s of realSessions) {
+      const h = s.harness || "other";
+      harnessCounts.set(h, (harnessCounts.get(h) || 0) + 1);
+    }
+
+    if (harnessFilter !== "all" && !harnessCounts.has(harnessFilter)) {
+      harnessFilter = "all";
+    }
+
+    if (harnessFilterEl) {
+      harnessFilterEl.replaceChildren();
+      const allOpt = document.createElement("option");
+      allOpt.value = "all";
+      allOpt.textContent = `All tools (${realSessions.length})`;
+      if (harnessFilter === "all") allOpt.selected = true;
+      harnessFilterEl.appendChild(allOpt);
+      for (const [h, count] of harnessCounts) {
+        const opt = document.createElement("option");
+        opt.value = h;
+        opt.textContent = `${formatHarnessLabel(h)} (${count})`;
+        if (h === harnessFilter) opt.selected = true;
+        harnessFilterEl.appendChild(opt);
+      }
+      harnessFilterEl.value = harnessFilter;
+      harnessFilterEl.classList.toggle("hidden", harnessCounts.size <= 1);
+    }
 
     sessionSelectEl.replaceChildren();
     if (list.length === 0) {
@@ -69,18 +124,52 @@ export function createEventStream({
       return;
     }
 
+    const filtered = harnessFilter === "all"
+      ? realSessions
+      : realSessions.filter((s) => (s.harness || "other") === harnessFilter);
+
+    const visible = showAllOlder ? filtered : filtered.slice(0, MAX_VISIBLE_SESSIONS);
+    const activeOutsideFilter = !visible.some((s) => s.id === currentId)
+      ? realSessions.find((s) => s.id === currentId) || null
+      : null;
+    const displayed = activeOutsideFilter ? [...visible, activeOutsideFilter] : visible;
+    const hiddenCount = Math.max(0, filtered.length - visible.length);
+
     let privateIndex = 0;
-    for (const s of list) {
-      const opt = document.createElement("option");
-      opt.value = s.id;
-      const prefix = s.active ? "● " : "";
-      const label = privacy
-        ? (s.id === "__all__" ? "All live sessions" : `Private session ${++privateIndex}`)
-        : (s.label || s.id);
-      opt.textContent = `${prefix}${label}`;
-      if (s.id === currentId) opt.selected = true;
-      sessionSelectEl.appendChild(opt);
+    const nextPrivateIndex = () => ++privateIndex;
+
+    if (allTownEntry && (harnessFilter === "all" || currentId === "__all__")) {
+      sessionSelectEl.appendChild(makeSessionOption(allTownEntry, currentId, privacy, nextPrivateIndex));
     }
+
+    if (harnessFilter === "all" && harnessCounts.size > 1) {
+      const groups = new Map();
+      for (const s of displayed) {
+        const h = s.harness || "other";
+        let group = groups.get(h);
+        if (!group) {
+          group = document.createElement("optgroup");
+          group.label = formatHarnessLabel(h);
+          groups.set(h, group);
+        }
+        group.appendChild(makeSessionOption(s, currentId, privacy, nextPrivateIndex));
+      }
+      for (const group of groups.values()) {
+        sessionSelectEl.appendChild(group);
+      }
+    } else {
+      for (const s of displayed) {
+        sessionSelectEl.appendChild(makeSessionOption(s, currentId, privacy, nextPrivateIndex));
+      }
+    }
+
+    if (hiddenCount > 0 && !showAllOlder) {
+      const moreOpt = document.createElement("option");
+      moreOpt.value = SHOW_MORE_VALUE;
+      moreOpt.textContent = `Show ${hiddenCount} older…`;
+      sessionSelectEl.appendChild(moreOpt);
+    }
+
     sessionSelectEl.disabled = list.length <= 1;
   }
 
@@ -147,8 +236,26 @@ export function createEventStream({
     }
   }
 
+  if (harnessFilterEl) {
+    harnessFilterEl.addEventListener("change", () => {
+      harnessFilter = harnessFilterEl.value || "all";
+      showAllOlder = false;
+      try {
+        globalThis.localStorage?.setItem("kirbyAgents.harnessFilter", harnessFilter);
+      } catch {
+        // Ignore storage errors
+      }
+      renderSessions();
+    });
+  }
+
   if (sessionSelectEl) {
     sessionSelectEl.addEventListener("change", () => {
+      if (sessionSelectEl.value === SHOW_MORE_VALUE) {
+        showAllOlder = true;
+        renderSessions();
+        return;
+      }
       selectSession(sessionSelectEl.value);
     });
   }

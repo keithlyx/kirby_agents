@@ -5,10 +5,11 @@ import { createEventStream } from "../../public/js/event-stream.js";
 
 /**
  * @param {any} t
- * @param {{ fetchState?: (url?: any, options?: any) => Promise<any>, sessionSelectEl?: any, replaySpeedSelect?: any }} [opts]
+ * @param {{ fetchState?: (url?: any, options?: any) => Promise<any>, harnessFilterEl?: any, sessionSelectEl?: any, replaySpeedSelect?: any }} [opts]
  */
 function fixture(t, {
   fetchState = async () => { throw new Error("Unexpected HTTP state request"); },
+  harnessFilterEl = undefined,
   sessionSelectEl = undefined,
   replaySpeedSelect = undefined,
 } = {}) {
@@ -78,7 +79,7 @@ function fixture(t, {
     sendDesktopNotification: (title, text, tag) => alerts.push({ title, text, tag }),
   };
   const stream = createEventStream({
-    office, roster, appState, callbacks, chimes: { play() {} }, elements: { sessionSelectEl, replaySpeedSelect },
+    office, roster, appState, callbacks, chimes: { play() {} }, elements: { harnessFilterEl, sessionSelectEl, replaySpeedSelect },
   });
   function setPacing(next) {
     stream.clearCalmDigest();
@@ -212,4 +213,150 @@ test("Calm Digest drops queued work on session reset, session change, or pacing 
   sse.send(snapshot("fourth", "six"));
   finish("six");
   assert.deepEqual(digests(), Array(3).fill("1 output ready at Kirby's Desk"));
+});
+
+function createFakeElement(tagName) {
+  const target = new EventTarget();
+  const classes = new Set();
+  const children = [];
+  return Object.assign(target, {
+    tagName: String(tagName || "div").toUpperCase(),
+    value: "",
+    textContent: "",
+    label: "",
+    selected: false,
+    disabled: false,
+    children,
+    classList: {
+      toggle(cls, force) {
+        const next = force === undefined ? !classes.has(cls) : Boolean(force);
+        if (next) classes.add(cls);
+        else classes.delete(cls);
+        return next;
+      },
+      contains: (cls) => classes.has(cls),
+    },
+    replaceChildren(...nodes) {
+      children.length = 0;
+      children.push(...nodes);
+    },
+    appendChild(node) {
+      children.push(node);
+      return node;
+    },
+  });
+}
+
+test("harnessFilterEl hides for one harness, shows counts for multiple, and keeps the active session", async (t) => {
+  const previousDocument = globalThis.document;
+  const previousStorage = globalThis.localStorage;
+  /** @type {any} */ (globalThis).document = { createElement: createFakeElement };
+  /** @type {any} */ (globalThis).localStorage = { getItem: () => null, setItem() {} };
+  t.after(() => {
+    globalThis.document = previousDocument;
+    globalThis.localStorage = previousStorage;
+  });
+
+  const harnessFilterEl = createFakeElement("select");
+  const sessionSelectEl = createFakeElement("select");
+  let sessionsPayload = {
+    currentSessionId: "c1",
+    sessions: [
+      { id: "__all__", label: "All Live Sessions", harness: "all", active: false },
+      { id: "c1", label: "Codex 1", harness: "codex", active: true },
+      { id: "c2", label: "Codex 2", harness: "codex", active: false },
+    ],
+  };
+
+  const { stream } = fixture(t, {
+    harnessFilterEl,
+    sessionSelectEl,
+    fetchState: async (url) => {
+      if (url === "/api/sessions") return { ok: true, json: async () => sessionsPayload };
+      throw new Error(`Unexpected fetch: ${url}`);
+    },
+  });
+
+  await stream.fetchSessions();
+  assert.equal(harnessFilterEl.classList.contains("hidden"), true);
+  assert.equal(sessionSelectEl.children.some((c) => c.tagName === "OPTGROUP"), false);
+
+  sessionsPayload = {
+    currentSessionId: "c1",
+    sessions: [
+      { id: "__all__", label: "All Live Sessions", harness: "all", active: false },
+      { id: "c1", label: "Codex 1", harness: "codex", active: true },
+      { id: "g1", label: "Gemini 1", harness: "gemini-cli", active: false },
+      { id: "g2", label: "Gemini 2", harness: "gemini-cli", active: false },
+    ],
+  };
+  await stream.fetchSessions();
+
+  assert.equal(harnessFilterEl.classList.contains("hidden"), false);
+  assert.deepEqual(
+    harnessFilterEl.children.map((o) => [o.value, o.textContent]),
+    [
+      ["all", "All tools (3)"],
+      ["codex", "Codex (1)"],
+      ["gemini-cli", "Gemini CLI (2)"],
+    ]
+  );
+  assert.equal(sessionSelectEl.children[0].value, "__all__");
+  assert.deepEqual(
+    sessionSelectEl.children.slice(1).map((g) => g.label),
+    ["Codex", "Gemini CLI"]
+  );
+
+  harnessFilterEl.value = "gemini-cli";
+  harnessFilterEl.dispatchEvent(new Event("change"));
+  assert.deepEqual(
+    sessionSelectEl.children.map((o) => o.value),
+    ["g1", "g2", "c1"]
+  );
+});
+
+test("session dropdown caps lists over 20 and expands older entries without calling select", async (t) => {
+  const previousDocument = globalThis.document;
+  const previousStorage = globalThis.localStorage;
+  /** @type {any} */ (globalThis).document = { createElement: createFakeElement };
+  /** @type {any} */ (globalThis).localStorage = { getItem: () => null, setItem() {} };
+  t.after(() => {
+    globalThis.document = previousDocument;
+    globalThis.localStorage = previousStorage;
+  });
+
+  const harnessFilterEl = createFakeElement("select");
+  const sessionSelectEl = createFakeElement("select");
+  const selectCalls = [];
+  const sessions = Array.from({ length: 25 }, (_, i) => ({
+    id: `s${i + 1}`,
+    label: `Session ${i + 1}`,
+    harness: "codex",
+    active: i === 0,
+  }));
+
+  const { stream } = fixture(t, {
+    harnessFilterEl,
+    sessionSelectEl,
+    fetchState: async (url) => {
+      if (url === "/api/sessions/select") {
+        selectCalls.push(url);
+        return { ok: true };
+      }
+      if (url === "/api/sessions") {
+        return { ok: true, json: async () => ({ currentSessionId: "s1", sessions }) };
+      }
+      throw new Error(`Unexpected fetch: ${url}`);
+    },
+  });
+
+  await stream.fetchSessions();
+  assert.equal(sessionSelectEl.children.length, 21);
+  assert.equal(sessionSelectEl.children[20].value, "__show_more__");
+  assert.equal(sessionSelectEl.children[20].textContent, "Show 5 older…");
+
+  sessionSelectEl.value = "__show_more__";
+  sessionSelectEl.dispatchEvent(new Event("change"));
+  assert.equal(sessionSelectEl.children.length, 25);
+  assert.equal(selectCalls.length, 0);
 });

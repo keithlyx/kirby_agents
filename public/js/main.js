@@ -27,6 +27,7 @@ function boot() {
   const sessionLabelEl = document.getElementById("session-label");
   const agentCountEl = document.getElementById("agent-count");
   const coordinatorChipEl = document.getElementById("coordinator-chip");
+  const harnessFilterEl = /** @type {HTMLSelectElement | null} */ (document.getElementById("harness-filter"));
   const sessionSelectEl = document.getElementById("session-select");
   const replayControlsEl = document.getElementById("replay-controls");
   const replayToggleBtn = document.getElementById("replay-toggle");
@@ -493,6 +494,7 @@ function boot() {
     appState,
     chimes,
     elements: {
+      harnessFilterEl,
       sessionSelectEl,
       offlineHintEl,
       reloadBtn,

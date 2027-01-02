@@ -20,6 +20,10 @@
 
     <div class="topbar-controls">
       <div class="session-picker desktop-only">
+        <label class="sr-only" for="harness-filter">Filter sessions by harness</label>
+        <select id="harness-filter" class="control-select control-select-harness hidden" aria-label="Filter sessions by harness">
+          <option value="all">All tools</option>
+        </select>
         <label class="sr-only" for="session-select">Active session</label>
         <select id="session-select" class="control-select" aria-label="Switch root session">
           <option value="">Live session</option>
