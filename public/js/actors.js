@@ -28,10 +28,17 @@ export class Office {
     this.unreadDeliverablesCount = 0;
     this.displayMode = "auto";
     this.privacyMode = false;
+    this.hideResting = false;
     this.collidingAgentIds = new Set();
     this.selectedId = null;
     this.hoveredId = null;
     this.showSpeechBubbles = false;
+  }
+
+  isWorkerVisibleOnStage(w) {
+    if (!w) return false;
+    if (!this.hideResting) return true;
+    return w.state !== "resting" || w.id === this.selectedId;
   }
 
   getGateWaitingCount() {
@@ -387,6 +394,7 @@ export class Office {
 
     // Star Allies (craft stall workers sort cleanly at stall.y + 1 so never buried behind awnings)
     for (const w of this.workers.values()) {
+      if (!this.isWorkerVisibleOnStage(w)) continue;
       const highlighted = w.id === this.selectedId || w.id === this.hoveredId;
       if (w.isSeatedAtDesk()) {
         ents.push({
@@ -406,6 +414,7 @@ export class Office {
 
     // 3. Draw ambient FX (ZZZ, paper toss); keep speech bubbles hidden by default so town stays crisp
     for (const w of this.workers.values()) {
+      if (!this.isWorkerVisibleOnStage(w)) continue;
       w.drawBubbleAndFx(ctx, now, this.showSpeechBubbles);
     }
 
@@ -489,13 +498,15 @@ export class Office {
   hitTestWorker(px, py) {
     if (this.selectedId) {
       const sel = this.workers.get(this.selectedId);
-      if (sel && sel.hitTest(px, py)) return sel;
+      if (sel && this.isWorkerVisibleOnStage(sel) && sel.hitTest(px, py)) return sel;
     }
-    const sorted = [...this.workers.values()].sort((a, b) => {
-      const ab = a.hitBounds();
-      const bb = b.hitBounds();
-      return (bb.y + bb.h) - (ab.y + ab.h);
-    });
+    const sorted = [...this.workers.values()]
+      .filter((w) => this.isWorkerVisibleOnStage(w))
+      .sort((a, b) => {
+        const ab = a.hitBounds();
+        const bb = b.hitBounds();
+        return (bb.y + bb.h) - (ab.y + ab.h);
+      });
     for (const w of sorted) {
       if (w.hitTest(px, py)) return w;
     }

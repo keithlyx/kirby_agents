@@ -60,6 +60,8 @@ export function createEventStream({
   let retries = 0;
   let harnessFilter = "all";
   let showAllOlder = false;
+  let lastHarnessRenderKey = "";
+  let lastSessionRenderKey = "";
   try {
     harnessFilter = globalThis.localStorage?.getItem("kirbyAgents.harnessFilter") || "all";
   } catch {
@@ -97,30 +99,45 @@ export function createEventStream({
     }
 
     if (harnessFilterEl) {
-      harnessFilterEl.replaceChildren();
-      const allOpt = document.createElement("option");
-      allOpt.value = "all";
-      allOpt.textContent = `All tools (${realSessions.length})`;
-      if (harnessFilter === "all") allOpt.selected = true;
-      harnessFilterEl.appendChild(allOpt);
-      for (const [h, count] of harnessCounts) {
-        const opt = document.createElement("option");
-        opt.value = h;
-        opt.textContent = `${formatHarnessLabel(h)} (${count})`;
-        if (h === harnessFilter) opt.selected = true;
-        harnessFilterEl.appendChild(opt);
+      const harnessKey = JSON.stringify({
+        hidden: harnessCounts.size <= 1,
+        filter: harnessFilter,
+        total: realSessions.length,
+        entries: [...harnessCounts.entries()],
+      });
+      if (harnessKey !== lastHarnessRenderKey) {
+        lastHarnessRenderKey = harnessKey;
+        harnessFilterEl.replaceChildren();
+        const allOpt = document.createElement("option");
+        allOpt.value = "all";
+        allOpt.textContent = `All tools (${realSessions.length})`;
+        if (harnessFilter === "all") allOpt.selected = true;
+        harnessFilterEl.appendChild(allOpt);
+        for (const [h, count] of harnessCounts) {
+          const opt = document.createElement("option");
+          opt.value = h;
+          opt.textContent = `${formatHarnessLabel(h)} (${count})`;
+          if (h === harnessFilter) opt.selected = true;
+          harnessFilterEl.appendChild(opt);
+        }
+        harnessFilterEl.value = harnessFilter;
+        harnessFilterEl.classList.toggle("hidden", harnessCounts.size <= 1);
       }
-      harnessFilterEl.value = harnessFilter;
-      harnessFilterEl.classList.toggle("hidden", harnessCounts.size <= 1);
     }
 
-    sessionSelectEl.replaceChildren();
     if (list.length === 0) {
-      const opt = document.createElement("option");
-      opt.value = "";
-      opt.textContent = privacy ? "Private session" : (appState.demo ? "Synthetic Demo" : (appState.sessionLabel || "No sessions"));
-      sessionSelectEl.appendChild(opt);
-      sessionSelectEl.disabled = true;
+      const emptyLabel = privacy ? "Private session" : (appState.demo ? "Synthetic Demo" : (appState.sessionLabel || "No sessions"));
+      const emptyKey = JSON.stringify({ empty: true, emptyLabel });
+      if (emptyKey !== lastSessionRenderKey) {
+        lastSessionRenderKey = emptyKey;
+        sessionSelectEl.replaceChildren();
+        const opt = document.createElement("option");
+        opt.value = "";
+        opt.textContent = emptyLabel;
+        sessionSelectEl.appendChild(opt);
+        sessionSelectEl.value = "";
+        sessionSelectEl.disabled = true;
+      }
       return;
     }
 
@@ -129,20 +146,55 @@ export function createEventStream({
       : realSessions.filter((s) => (s.harness || "other") === harnessFilter);
 
     const visible = showAllOlder ? filtered : filtered.slice(0, MAX_VISIBLE_SESSIONS);
-    const activeOutsideFilter = !visible.some((s) => s.id === currentId)
-      ? realSessions.find((s) => s.id === currentId) || null
+    const showAllTown = Boolean(allTownEntry && harnessFilter === "all");
+    const activeInFiltered = visible.some((s) => s.id === currentId);
+    const activeInAllFiltered = filtered.some((s) => s.id === currentId);
+    const activeOutsideSlice = harnessFilter === "all" && !activeInFiltered && activeInAllFiltered
+      ? filtered.find((s) => s.id === currentId) || null
       : null;
-    const displayed = activeOutsideFilter ? [...visible, activeOutsideFilter] : visible;
+    const displayed = activeOutsideSlice ? [...visible, activeOutsideSlice] : visible;
     const hiddenCount = Math.max(0, filtered.length - visible.length);
+    const needsSwitchPlaceholder = harnessFilter !== "all" && !displayed.some((s) => s.id === currentId);
+    const grouped = harnessFilter === "all" && harnessCounts.size > 1;
+    const nextValue = displayed.some((s) => s.id === currentId) || (showAllTown && currentId === "__all__")
+      ? String(currentId)
+      : "";
 
+    const sessionKey = JSON.stringify({
+      privacy,
+      grouped,
+      harnessFilter,
+      showAllOlder,
+      showAllTown,
+      needsSwitchPlaceholder,
+      hiddenCount,
+      nextValue,
+      allTown: showAllTown ? [allTownEntry.id, allTownEntry.label, Boolean(allTownEntry.active)] : null,
+      items: displayed.map((s) => [s.id, s.harness || "other", s.label || "", Boolean(s.active)]),
+    });
+    if (sessionKey === lastSessionRenderKey) {
+      return;
+    }
+    lastSessionRenderKey = sessionKey;
+
+    sessionSelectEl.replaceChildren();
     let privateIndex = 0;
     const nextPrivateIndex = () => ++privateIndex;
 
-    if (allTownEntry && (harnessFilter === "all" || currentId === "__all__")) {
+    if (needsSwitchPlaceholder) {
+      const placeholder = document.createElement("option");
+      placeholder.value = "";
+      placeholder.disabled = true;
+      placeholder.selected = true;
+      placeholder.textContent = `Switch to ${formatHarnessLabel(harnessFilter)}…`;
+      sessionSelectEl.appendChild(placeholder);
+    }
+
+    if (showAllTown) {
       sessionSelectEl.appendChild(makeSessionOption(allTownEntry, currentId, privacy, nextPrivateIndex));
     }
 
-    if (harnessFilter === "all" && harnessCounts.size > 1) {
+    if (grouped) {
       const groups = new Map();
       for (const s of displayed) {
         const h = s.harness || "other";
@@ -170,7 +222,10 @@ export function createEventStream({
       sessionSelectEl.appendChild(moreOpt);
     }
 
-    sessionSelectEl.disabled = list.length <= 1;
+    sessionSelectEl.value = nextValue;
+    sessionSelectEl.disabled = harnessFilter === "all"
+      ? list.length <= 1
+      : (filtered.length === 0 && !showAllTown);
   }
 
   async function fetchSessions() {
@@ -246,6 +301,7 @@ export function createEventStream({
         // Ignore storage errors
       }
       renderSessions();
+      fetchSessions();
     });
   }
 
@@ -253,6 +309,7 @@ export function createEventStream({
     sessionSelectEl.addEventListener("change", () => {
       if (sessionSelectEl.value === SHOW_MORE_VALUE) {
         showAllOlder = true;
+        lastSessionRenderKey = "";
         renderSessions();
         return;
       }

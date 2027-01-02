@@ -11,6 +11,7 @@
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -674,6 +675,125 @@ async function runHybridDeskScenario(cdp, serverPort, expectedSidebarScale = nul
   });
 }
 
+async function runMultiHarnessDropdownCheck(cdp) {
+  const sessionsDir = path.resolve(__dirname, "../fixtures/codex-sessions");
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "kirby-e2e-multi-"));
+  const emptyAntigravity = path.join(tempRoot, "antigravity");
+  const emptyOpencode = path.join(tempRoot, "opencode");
+  const emptyClaude = path.join(tempRoot, "claude");
+  const geminiRoot = path.join(tempRoot, "gemini");
+  const geminiChats = path.join(geminiRoot, "demo-proj", "chats");
+  fs.mkdirSync(emptyAntigravity, { recursive: true });
+  fs.mkdirSync(emptyOpencode, { recursive: true });
+  fs.mkdirSync(emptyClaude, { recursive: true });
+  fs.mkdirSync(geminiChats, { recursive: true });
+  const geminiSessionId = "gem-e2e-dropdown-01";
+  fs.writeFileSync(
+    path.join(geminiChats, `session-${geminiSessionId}.json`),
+    JSON.stringify({
+      sessionId: geminiSessionId,
+      messages: [
+        { type: "user", content: "Verify multi-harness dropdown refresh" },
+        { type: "gemini", content: "Ready to test", model: "gemini-2.5-pro", toolCalls: [] },
+      ],
+    })
+  );
+
+  const srv = await startServer({
+    port: 0,
+    noSidebar: true,
+    quiet: true,
+    harness: "auto",
+    sessionsDir,
+    antigravityDir: emptyAntigravity,
+    opencodeDir: emptyOpencode,
+    claudeDir: emptyClaude,
+    geminiDir: geminiRoot,
+  });
+  cdp.errors.length = 0;
+
+  try {
+    await cdp.setViewport(1280, 800);
+    await cdp.call("Page.navigate", { url: srv.url });
+    await cdp.evaluate("try { localStorage.removeItem('kirbyAgents.harnessFilter'); localStorage.removeItem('kirbyAgents.hideResting'); } catch {}");
+    await cdp.call("Page.navigate", { url: srv.url });
+
+    await cdp.waitFor(
+      "(() => { const f = document.querySelector('#harness-filter'); return f && !f.classList.contains('hidden') && f.options.length === 3; })()",
+      "harness filter shows All tools + Codex + Gemini CLI"
+    );
+
+    const optgroups = await cdp.evaluate("[...document.querySelector('#session-select').querySelectorAll('optgroup')].map(g => g.label)");
+    assert.deepEqual(optgroups.sort(), ["Codex", "Gemini CLI"]);
+
+    // Gemini CLI is the newest fixture file, so filtering to Codex tests switching to a non-active harness.
+    const initialSession = await cdp.evaluate("document.querySelector('#session-select').value");
+    assert.equal(initialSession, geminiSessionId);
+
+    await cdp.evaluate(`(() => {
+      const f = document.querySelector('#harness-filter');
+      f.value = 'codex';
+      f.dispatchEvent(new Event('change'));
+    })()`);
+    const filteredState = await cdp.evaluate(`(() => {
+      const s = document.querySelector('#session-select');
+      return {
+        value: s.value,
+        disabled: s.disabled,
+        optgroups: s.querySelectorAll('optgroup').length,
+        options: [...s.options].map(o => [o.value, o.textContent]),
+      };
+    })()`);
+    assert.equal(filteredState.value, "");
+    assert.equal(filteredState.disabled, false);
+    assert.equal(filteredState.optgroups, 0);
+    assert.ok(filteredState.options.length >= 2);
+    assert.equal(filteredState.options[0][0], "");
+    assert.match(filteredState.options[0][1], /Switch to Codex/);
+    assert.equal(filteredState.options.some(([v]) => v === geminiSessionId), false);
+
+    // Selecting a Codex session loads it and switches the live stage.
+    const codexSessionId = filteredState.options[1][0];
+    await cdp.evaluate(`(() => {
+      const s = document.querySelector('#session-select');
+      s.value = ${JSON.stringify(codexSessionId)};
+      s.dispatchEvent(new Event('change'));
+    })()`);
+    await cdp.waitFor(
+      `document.querySelector('#session-select')?.value === ${JSON.stringify(codexSessionId)} &&
+        window.__officeDebug?.().agents?.some(a => a.harness === 'codex')`,
+      "selected Codex session loads on stage"
+    );
+
+    // Switching back to All tools restores optgroups and keeps Codex selected.
+    await cdp.evaluate(`(() => {
+      const f = document.querySelector('#harness-filter');
+      f.value = 'all';
+      f.dispatchEvent(new Event('change'));
+    })()`);
+    const restored = await cdp.evaluate(`(() => ({
+      value: document.querySelector('#session-select').value,
+      optgroups: [...document.querySelector('#session-select').querySelectorAll('optgroup')].map(g => g.label),
+    }))()`);
+    assert.equal(restored.value, codexSessionId);
+    assert.deepEqual(restored.optgroups.sort(), ["Codex", "Gemini CLI"]);
+
+    // Verify resting-toggle switches All -> Active cleanly.
+    await cdp.evaluate("document.querySelector('#resting-toggle').click()");
+    const restingState = await cdp.evaluate(`({
+      label: document.querySelector('#resting-label').textContent,
+      pressed: document.querySelector('#resting-toggle').getAttribute('aria-pressed'),
+    })`);
+    assert.deepEqual(restingState, { label: "Active", pressed: "true" });
+
+    assert.equal(cdp.errors.length, 0, `Console errors: ${cdp.errors.join("; ")}`);
+    return { scenario: "multi-harness-dropdown", codexSelected: true, optgroupsRestored: true, restingToggle: "Active", consoleErrors: 0 };
+  } finally {
+    await srv.close();
+    fs.rmSync(tempRoot, { recursive: true, force: true });
+  }
+}
+
 async function main() {
   const counts = process.argv.slice(2).length
     ? process.argv.slice(2).map(Number)
@@ -700,6 +820,10 @@ async function main() {
     const liveResult = await runLiveSourcesScenario(cdp);
     summary.push(liveResult);
     console.log("PASS", JSON.stringify(liveResult));
+
+    const multiDropdownResult = await runMultiHarnessDropdownCheck(cdp);
+    summary.push(multiDropdownResult);
+    console.log("PASS", JSON.stringify(multiDropdownResult));
   } finally {
     await cdp.close();
   }

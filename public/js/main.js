@@ -48,6 +48,8 @@ function boot() {
   const inboxPacingToggleBtn = document.getElementById("inbox-pacing-toggle");
   const layoutToggleBtn = document.getElementById("layout-toggle");
   const layoutLabelEl = document.getElementById("layout-label");
+  const restingToggleBtn = document.getElementById("resting-toggle");
+  const restingLabelEl = document.getElementById("resting-label");
   const rosterToggleBtn = document.getElementById("roster-toggle");
   const rosterCloseBtn = document.getElementById("roster-close");
   const workspaceEl = document.getElementById("workspace");
@@ -114,15 +116,22 @@ function boot() {
   let savedDisplayMode = "";
   let savedPrivacy = false;
   let savedPacing = "";
+  let savedHideResting = false;
   try {
     savedDisplayMode = window.localStorage.getItem("kirbyAgents.displayMode") || "";
     savedPrivacy = window.localStorage.getItem("kirbyAgents.privacyMode") === "true";
     savedPacing = window.localStorage.getItem("kirbyAgents.focusPacing") || "";
+    savedHideResting = window.localStorage.getItem("kirbyAgents.hideResting") === "true";
   } catch {
     savedDisplayMode = "";
     savedPrivacy = false;
     savedPacing = "";
+    savedHideResting = false;
   }
+  const urlActiveOnly = urlParams.get("activeOnly");
+  let hideResting = urlParams.has("activeOnly")
+    ? (urlActiveOnly !== "0" && urlActiveOnly !== "false")
+    : savedHideResting;
   const urlDisplayMode = (urlParams.get("mode") || "").toLowerCase();
   let displayMode = DISPLAY_MODES.includes(urlDisplayMode)
     ? urlDisplayMode
@@ -321,10 +330,32 @@ function boot() {
     }
   }
 
+  function applyRestingVisibility() {
+    office.hideResting = hideResting;
+    if (restingToggleBtn) {
+      restingToggleBtn.setAttribute("aria-pressed", String(hideResting));
+    }
+    if (restingLabelEl) {
+      restingLabelEl.textContent = hideResting ? "Active" : "All";
+    }
+    stageHud.updateHudOverlays();
+  }
+
   applyDisplayMode(displayMode);
   applyFocusPacing(focusPacing);
   applyWorkspaceState();
+  applyRestingVisibility();
   syncPrivacyUi();
+
+  function toggleRestingVisibility() {
+    hideResting = !hideResting;
+    try {
+      window.localStorage.setItem("kirbyAgents.hideResting", String(hideResting));
+    } catch {
+      /* ignore */
+    }
+    applyRestingVisibility();
+  }
 
   function cycleDisplayMode() {
     const next = DISPLAY_MODES[(DISPLAY_MODES.indexOf(displayMode) + 1) % DISPLAY_MODES.length];
@@ -337,6 +368,7 @@ function boot() {
   if (inboxPrivacyToggleBtn) inboxPrivacyToggleBtn.addEventListener("click", togglePrivacyMode);
   if (pacingToggleBtn) pacingToggleBtn.addEventListener("click", cycleFocusPacing);
   if (inboxPacingToggleBtn) inboxPacingToggleBtn.addEventListener("click", cycleFocusPacing);
+  if (restingToggleBtn) restingToggleBtn.addEventListener("click", toggleRestingVisibility);
 
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {

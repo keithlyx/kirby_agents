@@ -259,6 +259,13 @@ test("harnessFilterEl hides for one harness, shows counts for multiple, and keep
 
   const harnessFilterEl = createFakeElement("select");
   const sessionSelectEl = createFakeElement("select");
+  let rebuildCount = 0;
+  const origReplace = sessionSelectEl.replaceChildren;
+  sessionSelectEl.replaceChildren = (...nodes) => {
+    rebuildCount += 1;
+    origReplace(...nodes);
+  };
+  const selectCalls = [];
   let sessionsPayload = {
     currentSessionId: "c1",
     sessions: [
@@ -271,8 +278,12 @@ test("harnessFilterEl hides for one harness, shows counts for multiple, and keep
   const { stream } = fixture(t, {
     harnessFilterEl,
     sessionSelectEl,
-    fetchState: async (url) => {
+    fetchState: async (url, options) => {
       if (url === "/api/sessions") return { ok: true, json: async () => sessionsPayload };
+      if (url === "/api/sessions/select") {
+        selectCalls.push(JSON.parse(options.body).sessionId);
+        return { ok: true };
+      }
       throw new Error(`Unexpected fetch: ${url}`);
     },
   });
@@ -307,12 +318,28 @@ test("harnessFilterEl hides for one harness, shows counts for multiple, and keep
     ["Codex", "Gemini CLI"]
   );
 
+  // Identical poll must not rebuild/clobber the open dropdown.
+  const rebuildsBeforeIdentical = rebuildCount;
+  await stream.fetchSessions();
+  assert.equal(rebuildCount, rebuildsBeforeIdentical);
+
+  // Filtering to another harness replaces options strictly with a placeholder + that harness's sessions.
   harnessFilterEl.value = "gemini-cli";
   harnessFilterEl.dispatchEvent(new Event("change"));
+  assert.equal(sessionSelectEl.value, "");
   assert.deepEqual(
-    sessionSelectEl.children.map((o) => o.value),
-    ["g1", "g2", "c1"]
+    sessionSelectEl.children.map((o) => [o.value, o.textContent]),
+    [
+      ["", "Switch to Gemini CLI…"],
+      ["g1", "Gemini 1"],
+      ["g2", "Gemini 2"],
+    ]
   );
+
+  sessionSelectEl.value = "g1";
+  sessionSelectEl.dispatchEvent(new Event("change"));
+  await new Promise(setImmediate);
+  assert.deepEqual(selectCalls, ["g1"]);
 });
 
 test("session dropdown caps lists over 20 and expands older entries without calling select", async (t) => {

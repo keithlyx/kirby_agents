@@ -65,6 +65,7 @@ export function createStageHud({ canvas, stageWrapEl, office, camera, roster, ge
     const bounds = camera.getVisibleWorldBounds();
 
     for (const w of office.workers.values()) {
+      if (!office.isWorkerVisibleOnStage(w)) continue;
       const pos = w.seatPosition();
       const d = districts.find((item) => pos.x >= item.minX && pos.x < item.maxX) || districts[1];
       if (d) counts[d.id] = (counts[d.id] || 0) + 1;
