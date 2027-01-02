@@ -1,120 +1,153 @@
-# Kirby Agents (`kirby-agents`)
+# Kirby Agents
 
-A cross-platform, live pixel-art **Waddle Dee Town / Green Greens** visualizer for watching **30+ concurrent Codex / AI subagents** adventure, craft, and deliver results in real time.
+**A zero-dependency, local-first pixel-art control plane for supervising 30+ parallel AI coding agents across Codex, Claude Code, Antigravity, OpenCode, and Gemini CLI.**
 
-Evolved from [Pixel Office](https://github.com/frankshane/pixel-office) (MIT) with a full 10× SDLC architecture: zero-dependency local loopback bridge, deterministic **30-permutation canonical Kirby cast** (**Kirby** at Kirby's Warp Star Pavilion + **24 distinct Kirby characters first → 6 primary Kirby color variants** + **8 extended Spray Paint Kirby overflow palettes**), accessible synchronized roster & live task drawer, stall detection, multi-session switching, and automated visual E2E verification.
+Built as a **Product Engineer portfolio project** evolved from [Pixel Office](https://github.com/frankshane/pixel-office) (MIT): **Node.js 18+** · **Zero runtime dependencies** · **5 AI harnesses** · **Dev-only `tsc --noEmit` + static guardrails** · **Headless Chrome E2E**.
 
-> **Private Repository Note:** Because `keithlyx/kirby_agents` is maintained as a private personal repository, all 39 bundled procedural sprites use their canonical Kirby character names and slugs directly.
+![Kirby Agents — 30 concurrent agents in Waddle Dee Town Plaza](docs/images/town-30-desktop.png)
+
+| Narrow Sidebar Town (`400×840`) | Kirby's Delivery Desk & Star Gate |
+| :---: | :---: |
+| ![Narrow sidebar view with 6 agents](docs/images/sidebar-town.png) | ![Delivery Desk showing ready deliverables and approvals](docs/images/delivery-desk.png) |
 
 ---
 
-## Highlights
+## The Problem & Product Thesis
 
-- **39 Canonical Kirby Sprites (Coordinator + 30 Primary Permutations + 8 Overflow Palettes):**
-  - **Coordinator (`00`):** **Kirby** (`kirby`) welcoming completed deliverables at **Kirby's Warp Star Pavilion**.
-  - **Tier 1 (`01–08`):** **Bandana Waddle Dee** (`bandana-waddle-dee`), **Meta Knight** (`meta-knight`), **King Dedede** (`king-dedede`), **Waddle Dee** (`waddle-dee`), **Magolor** (`magolor`), **Gooey** (`gooey`), **Elfilin** (`elfilin`), **Rick** (`rick`).
-  - **Tier 2 (`09–16`):** **Susie** (`susie`), **Marx** (`marx`), **Daroach** (`daroach`), **Taranza** (`taranza`), **Chef Kawasaki** (`chef-kawasaki`), **Waddle Doo** (`waddle-doo`), **Cappy** (`cappy`), **Rocky** (`rocky`).
-  - **Tier 3 (`17–24`):** **Knuckle Joe** (`knuckle-joe`), **Starman** (`starman`), **Scarfy** (`scarfy`), **Coo** (`coo`), **Kine** (`kine`), **Adeleine** (`adeleine`), **Ribbon** (`ribbon`), **Chilly** (`chilly`).
-  - **Tier 4 (`25–30` — Primary Kirby Color Variants):** **Keeby (Yellow Kirby)** (`kirby-keeby`), **Ocean Blue Kirby** (`kirby-ocean`), **Emerald Mint Kirby** (`kirby-emerald`), **Grape Lavender Kirby** (`kirby-grape`), **Cherry Red Kirby** (`kirby-cherry`), **Shadow Kirby** (`kirby-shadow`).
-  - **Extended Overflow (`31–38+` — Spray Paint Kirbys):** **Snow Kirby**, **Orange Kirby**, **Chocolate Kirby**, **Chalk Kirby**, **Citrus Kirby**, **Sapphire Kirby**, **Ivory Kirby**, and **Cherry-Mint Kirby** with explicit `#31+` slot badges.
-- **Outdoor Waddle Dee Town / Green Greens World:** 8 **Craft Stalls** around **Waddle Dee Town Plaza**, 22 **Star Meadow Pads** across sunlit Green Greens hills, and 16 cozy **Waddle Dee Café** rest spots, paired with a searchable, filterable `#agent-roster` where clicking any agent opens its live `#drawer` (task + streaming output history).
-- **Rich Lifecycle & Stall Watchdog:** Subagents stroll into Waddle Dee Town Plaza, craft at Craft Stalls or Star Meadow Pads, carry star scrolls to Kirby's Warp Star Pavilion, perform a celebratory hop, nap with `ZZZ` by Waddle Dee Café, toss failed notes aside, and surface amber **Stalled** alerts if a worker goes silent past the configured timeout.
-- **Cross-Platform & Safe by Default:** Runs on Windows, macOS, and Linux using **Node.js 18+** (zero runtime npm dependencies), binds strictly to `127.0.0.1`, renders all output text via `textContent` (XSS-safe), and defaults to port `8793` so it runs cleanly alongside upstream Pixel Office (`8791`).
+AI coding workflows have moved from single-turn chat to **parallel multi-agent runs** (5–30+ concurrent subagents reading, editing, testing, and blocking for input). Throughput jumped 10×, while **human situational awareness** stayed stuck in interleaved terminal logs and collapsed accordions:
+
+| Pain Point | What Breaks Today | How Kirby Agents Solves It |
+| --- | --- | --- |
+| **Log & spinner fatigue** | Hard to tell at a glance which subagents finished, stalled, or errored. | Spatial state across Waddle Dee Town Plaza (**Craft Stalls**, **Star Meadow Pads**, **Waddle Dee Café**, **Warp Star Pavilion**) plus a searchable Roster & live Drawer. |
+| **Silent edit collisions** | Two harnesses edit the same file simultaneously with no warning. | Cross-harness `PreToolUse` edit-lock registry (`warn` / `block` / `off`) using normalized workspace file identities across Windows & POSIX. |
+| **Buried approval gates** | Blocked `PermissionRequest` prompts sit unseen in background tabs. | **Star Gate** flags, **Delivery Desk** triage, off-screen edge alert pills, and **Calm Digest** notifications that wait until a crew finishes or blocks. |
+| **Screen-sharing friction** | Prompts, paths, and links leak during calls. | 1-click **Meeting Mode** masks sensitive details live; `--redact` enforces server-side redaction across HTTP, SSE, and MCP. |
+| **Crowded long sessions** | Old finished sprites and dozens of sessions bury active work. | **Harness → Session** dropdown filter (capped at 20 recent with `Show N older…`) and a client-only **`All` / `Active`** canvas toggle to hide settled resting workers. |
+
+**Identity at scale:** 39 procedurally generated pixel sprites (Kirby coordinator + 24 distinct companions + 6 color variants + 8 Spray Paint overflow palettes) give every agent a sticky visual identity across reconnects and recalls — keeping 30-agent swarms instantly scannable.
+
+---
+
+## Architecture at a Glance
+
+```mermaid
+flowchart LR
+    subgraph Harnesses["AI Harnesses (5)"]
+        H1["Codex CLI / Desktop"]
+        H2["Claude Code"]
+        H3["Antigravity"]
+        H4["OpenCode"]
+        H5["Gemini CLI"]
+    end
+
+    subgraph Ingest["Ingestion (Primary + Fallback)"]
+        HK["Shared Hook Relay\n(hooks/kirby-hook.mjs)"]
+        AD["Read-Only Transcript Tailers\n(server/adapters/*.mjs)"]
+    end
+
+    subgraph Core["Loopback Bridge (Node 18+, zero runtime deps)"]
+        LI["Live Ingestion &\nEdit-Lock Registry"]
+        ST["Session Store +\nStall Watchdog"]
+        HTTP["HTTP / SSE Server\n(127.0.0.1:8793)"]
+    end
+
+    subgraph UI["Client Surfaces"]
+        WEB["Canvas 2D Town +\nRoster + Delivery Desk"]
+        MCP["MCP App Server\n(server/mcp.mjs)"]
+    end
+
+    H1 & H2 & H3 & H4 & H5 -->|Hooks| HK --> LI
+    H1 & H2 & H3 & H4 & H5 -.->|Read-only logs| AD --> LI
+    LI --> ST --> HTTP --> WEB
+    ST --> MCP
+```
+
+Key architectural choices:
+- **Hooks primary, read-only logs fallback:** One ~500-line shared hook path (`hooks/kirby-hook.mjs` + `server/hook-ingest.mjs`) handles real-time events and file-lock checks; read-only tailers with TTL revision caching cover harnesses without hooks.
+- **Strictly local & safe by default:** Binds to `127.0.0.1`, sends strict CSP headers, and renders all agent output via `textContent` (zero `innerHTML`).
+- **Deep dive:** See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the state diagram, API contract, and module layout.
+
+---
+
+## Engineering Approach (AI-Assisted "Harness Engineering")
+
+Rather than relying on manual line-by-line review of every change, this repository encodes architectural invariants as deterministic automated checks:
+
+| Layer | Mechanism | What It Enforces |
+| --- | --- | --- |
+| **1. Types** | `tsc -p jsconfig.json --noEmit` *(dev-only; runtime stays zero-dep)* | Validates JSDoc types across `server/`, `public/js/`, `scripts/`, and `tests/` with 0 errors. |
+| **2. Static Guardrails** | [scripts/check-guardrails.mjs](scripts/check-guardrails.mjs) | XSS-sink ban, `dom-id-parity` (`getElementById` ↔ `index.html`), client/server/adapter module boundaries, 800-line JS / 850-line CSS caps, zero runtime deps, loopback CSP, and `ARCHITECTURE.md` state-diagram sync. |
+| **3. Runtime Verification** | `npm test` + `npm run art:verify` + `npm run test:e2e` | 110+ unit & seeded property-based fuzz tests (lifecycle + spatial collisions), sprite integrity QA across all 39 sprites, and an 8-scenario headless Chrome CDP matrix (1–30 agents, narrow sidebar, Meeting Mode, multi-harness dropdown). |
+| **4. Scoped Agent Context** | [AGENTS.md](AGENTS.md) + `skills/verify-kirby-agents/features/` | Thin repo rules (frozen surfaces, branch/PR workflow, feature scoping) plus small behavior-level feature maps so agents only inspect relevant specs. |
 
 ---
 
 ## Quick Start
 
-### Windows (PowerShell)
-```powershell
-# Live Codex session monitoring on http://127.0.0.1:8793/
-.\scripts\install.ps1 -OpenBrowser
-
-# 30-agent Waddle Dee Town demo on http://127.0.0.1:8792/
-.\scripts\install.ps1 -Port 8792 -Demo -Agents 30 -OpenBrowser
-```
-
-### macOS / Linux
 ```bash
-# Live Codex session monitoring on http://127.0.0.1:8793/
-./scripts/install.sh
+# 1. Instant preview with no harness setup required (6-agent hybrid scenario)
+npm run demo:hybrid
 
-# 30-agent Waddle Dee Town demo on http://127.0.0.1:8792/
-./scripts/install.sh --port 8792 --demo --agents 30
+# 2. Auto-detect installed harnesses & wire hooks/MCP (creates .bak backups)
+npm run setup
+
+# 3. Start the live loopback bridge on http://127.0.0.1:8793/
+npm start
 ```
 
-### One-Command Seamless Setup (Recommended)
+<details>
+<summary><strong>More CLI options & verification commands</strong></summary>
+
 ```bash
-npm run setup     # Auto-detects Codex/ChatGPT, Claude Code, Antigravity & OpenCode (creates .bak backups)
-npm run doctor    # Verifies Node version, configured MCP/hooks, and live bridge health
-node server/server.mjs setup --harness codex --guard warn   # warn | block | off
-node server/server.mjs uninstall                            # Removes only Kirby Agents entries
+# Demo sizes
+npm run demo:8
+npm run demo:16
+npm run demo:30
+
+# Diagnostics & uninstall
+npm run doctor
+node server/server.mjs uninstall
+
+# Live monitoring flags
+node server/server.mjs --port 8793 --all-sessions          # Unified All-Town (up to 12 sessions)
+node server/server.mjs --port 8793 --harness codex         # Single harness (codex|claude-code|antigravity|opencode|gemini-cli)
+node server/server.mjs --port 8793 --redact --collision-mode block
+# Open http://127.0.0.1:8793/?kiosk=1 for a full-viewport monitor view
+# Open http://127.0.0.1:8793/?activeOnly=1 to hide settled resting sprites by default
+
+# Verification pipeline
+npm run check          # Syntax check + static guardrails + tsc --noEmit
+npm test               # Unit, guardrail, and property-based tests
+npm run art:verify     # Verify all 39 sprites (dimensions, RGBA, uniqueness)
+npm run test:e2e       # Headless Chrome CDP E2E matrix (8 scenarios)
 ```
 
-### Direct Node CLI
-```bash
-npm run start     # Live multi-harness monitoring on http://127.0.0.1:8793/
-npm run demo:8    # 8-agent Waddle Dee Town demo on http://127.0.0.1:8792/
-npm run demo:16   # 16-agent Waddle Dee Town demo on http://127.0.0.1:8792/
-npm run demo:30   # 30-agent full-cast demo on http://127.0.0.1:8792/
-
-# Unified All-Town mode (watches up to 12 live sessions across all 5 harnesses in one plaza)
-node server/server.mjs --port 8793 --all-sessions
-
-# Privacy / Kiosk / Webhook flags
-node server/server.mjs --port 8793 --redact --collision-mode block --webhook-url https://...
-# Open http://127.0.0.1:8793/?kiosk=1 for a full-viewport second-monitor stage
-
-# Replay a recorded Codex rollout JSONL file
-node server/server.mjs --replay path/to/rollout.jsonl --speed 20 --port 8792
-
-# Load a personal local custom sprite pack from ~/.kirby-agents/packs/<name>/
-node server/server.mjs --port 8793 --pack my-pack
-
-# Watch a specific harness (default: --harness auto watches all 5)
-node server/server.mjs --port 8793 --harness auto
-node server/server.mjs --port 8793 --harness codex
-node server/server.mjs --port 8793 --harness claude-code
-node server/server.mjs --port 8793 --harness antigravity
-node server/server.mjs --port 8793 --harness opencode
-node server/server.mjs --port 8793 --harness gemini-cli
-```
-
-### Embedded Harness Surfaces
-- **MCP Apps (`ui://kirby-agents/plaza.html`):** Built into [server/mcp.mjs](server/mcp.mjs) — renders inline / side panel / full-page inside Antigravity App and ChatGPT Plugins via `kirby_open_plaza`.
-- **Antigravity Plugin:** `plugins/antigravity/` (MCP App + hooks + `kirby-plaza` skill).
-- **OpenCode v2.2+ Plugin:** `opencode-plugin/` (server event forwarder + `/kirby` desktop/web panel).
-- **VS Code / Antigravity IDE / Cursor Extension:** `vscode-extension/` (strict-CSP webview sidebar).
+</details>
 
 ---
 
-## Verification & Art Pipeline
+## Roadmap & Intentional Scope Cuts
 
-```bash
-npm run check            # Syntax-check all JS/MJS modules + static security/boundary/doc-sync guardrails
-npm test                 # Run unit, guardrail, and seeded property-based state-machine/spatial tests
-npm run test:prop        # Run only the seeded property-based lifecycle & spatial collision fuzzer
-npm run art:build        # Regenerate all 39 procedural pixel-art sprites + Waddle Dee Town assets (Python + Pillow)
-npm run art:verify       # Verify RGBA dimensions, pose animations, and 30-permutation uniqueness
-npm run verify:cli -- doctor --agents 30   # Targeted Chrome CDP verification CLI (doctor|state|filter|click-agent|invariants|screenshot)
-npm run test:e2e         # Run headless Chrome CDP matrix (1, 8, 16, 30 agents × desktop & narrow sidebar + UI fuzz)
-npm run pack             # Build versioned dist/kirby-agents-v1.0.0.tar.gz release tarball + SHA-256 checksum
-```
+- **Shipped (Core):** Zero-dep loopback bridge, shared hook relay + 5 read-only transcript adapters (with TTL/revision caching), cross-harness edit-lock guard, All-Town mode, narrow-sidebar town canvas, Delivery Desk with artifact links, Star Gate alerts, Meeting Mode / `--redact`, Calm Digest, Harness → Session dropdown filter, and `All`/`Active` canvas toggle.
+- **In Flight (Open PRs / Next):** Unified `Controls` popover for narrow-sidebar parity, defaulting `--harness auto` to All-Town, `/api/doctor` empty-state readiness chips, editor deep links (`vscode://`, `cursor://`, `windsurf://`), and `✓ Dismiss Alert` for stuck/failed workers.
+- **Deliberately Frozen (Out of Active Scope):** `opencode-plugin/`, `vscode-extension/`, `server/adapters/replay.mjs`, `server/notifier.mjs`, and `server/pack-loader.mjs` remain isolated in the repo for compatibility but are intentionally frozen to prevent maintenance bloat. No additional sprites or seasonal themes are planned.
+
+See [docs/ROADMAP.md](docs/ROADMAP.md) for full details.
 
 ---
 
-## Full SDLC Documentation
+## Documentation Index
 
-- [Product Proposal & Personal Roadmap Notes](docs/BUSINESS_PLAN.md)
-- [System Architecture & Technical Blueprint](docs/ARCHITECTURE.md)
-- [39-Sprite Canonical Cast Roster & Research](docs/CAST_ROSTER.md)
-- [SDLC Execution Roadmap](docs/ROADMAP.md)
-- [Custom Local Sprite Pack Specification](docs/SPRITE_PACK_SPEC.md)
-- [Testing & Verification Guide](docs/TESTING.md)
-- [Contributing Guide](CONTRIBUTING.md)
+- [Product Proposal & Case Study](docs/BUSINESS_PLAN.md) — problem framing, competitor comparison, and keep/shrink/freeze decisions
+- [System Architecture](docs/ARCHITECTURE.md) — module map, SSE event schema, lifecycle state diagram, and security model
+- [Roadmap & Scope](docs/ROADMAP.md) — shipped milestones, next moves, and frozen surfaces
+- [Testing & Verification Guide](docs/TESTING.md) — syntax, guardrails, typecheck, property tests, sprite QA, and E2E matrix
+- [39-Sprite Cast Roster](docs/CAST_ROSTER.md) · [Sprite Pack Spec](docs/SPRITE_PACK_SPEC.md) · [Contributing](CONTRIBUTING.md)
 
 ---
 
-## License
+## License & Fan-Art Disclaimer
 
-MIT — see [LICENSE](LICENSE). Built with gratitude on the architecture of [frankshane/pixel-office](https://github.com/frankshane/pixel-office).
+Code is released under the **MIT License** — see [LICENSE](LICENSE). Built with gratitude on the local-first architecture of [frankshane/pixel-office](https://github.com/frankshane/pixel-office).
+
+> **Non-Commercial Disclaimer:** Kirby Agents is an independent, non-commercial personal portfolio project. Kirby and related character names/likenesses are trademarks and copyrights of Nintendo / HAL Laboratory, Inc. No affiliation or endorsement is implied, and all bundled sprite assets are procedurally generated for educational and personal visualization use.
