@@ -384,3 +384,112 @@ select:focus-visible,
   0%, 100% { opacity: 1; }
   50% { opacity: 0.4; }
 }
+
+.topbar-session-slot {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.settings-popover {
+  padding: 12px;
+  min-width: 248px;
+  max-width: min(320px, calc(100vw - 16px));
+  background: var(--bg-card);
+  border: 2.5px solid var(--px-outline);
+  border-radius: var(--radius-md);
+  box-shadow: var(--px-bevel), 4px 4px 0 rgba(60, 36, 77, 0.24);
+  color: var(--ink-plum);
+}
+
+.settings-popover:is(:popover-open, .\:popover-open) {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+@supports (position-area: block-end) {
+  .settings-popover {
+    inset: auto;
+    margin: 6px 0 0;
+    position-area: block-end span-inline-start;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  }
+}
+
+@supports not (position-area: block-end) {
+  .settings-popover {
+    position: fixed;
+    inset: 52px 10px auto auto;
+    margin: 0;
+  }
+}
+
+.settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.settings-section-title {
+  font-family: var(--font-px);
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-muted);
+}
+
+.settings-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.settings-popover .session-picker {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.settings-popover .control-select,
+.settings-popover .control-select-harness {
+  max-width: 100%;
+  width: 100%;
+}
+
+.idle-doctor {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.idle-doctor:empty {
+  display: none;
+}
+
+.doctor-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border: 1.5px solid var(--px-outline);
+  border-radius: var(--radius-xs);
+  font-family: var(--font-px);
+  font-size: 10.5px;
+  font-weight: 700;
+  background: var(--bg-soft-cream, #FFF8EC);
+  color: var(--ink-plum);
+}
+
+.doctor-chip-ok {
+  background: #E2F8EA;
+  color: #1A6A42;
+}
+
+.doctor-chip-warn {
+  background: #FFF1C2;
+  color: #8A5200;
+}
