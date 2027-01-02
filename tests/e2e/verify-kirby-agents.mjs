@@ -690,6 +690,15 @@ async function runHybridDeskScenario(cdp, serverPort, expectedSidebarScale = nul
     const tokensShownAfterToggle = await cdp.evaluate("!document.querySelector('#drawer-tokens-stat')?.classList.contains('hidden')");
     assert.equal(tokensShownAfterToggle, true, "Technical Details toggle should reveal Context/Tokens");
 
+    // Dismiss Alert on the Star Gate worker clears needsApproval and moves it to resting.
+    const dismissVisible = await cdp.evaluate("!document.querySelector('#dismiss-agent-btn')?.classList.contains('hidden')");
+    assert.equal(dismissVisible, true, "Star Gate worker drawer should show Dismiss Alert button");
+    await cdp.evaluate("document.querySelector('#dismiss-agent-btn')?.click()");
+    await cdp.waitFor(
+      "(() => { const a = window.__officeDebug?.().agents.find(x => x.name === 'Strategist'); return a && !a.waitingForInput && a.state === 'resting'; })()",
+      "Dismiss Alert clears Star Gate approval and rests worker"
+    );
+
     return {
       scenario: "hybrid-6",
       scaleAt400: dbg.camera.scale,

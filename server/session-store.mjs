@@ -705,6 +705,22 @@ export function createSessionStore({
     });
   }
 
+  function dismissAgent(id) {
+    const a = agents.get(id);
+    if (!a) return { ok: false, error: "Agent not found" };
+    const hasAlert = a.state === "stalled" || a.state === "failed" || a.state === "failed_idle" || Boolean(a.needsApproval);
+    if (!hasAlert) return { ok: false, error: "Agent has no active alert to dismiss" };
+    a.needsApproval = false;
+    a.approvalPrompt = "";
+    a.lastError = "";
+    a.state = "resting";
+    a.activity = "idle";
+    a.lastActivityAt = Date.now();
+    editLocks.discardAgent(id);
+    broadcast("state", { id: a.id, state: "resting", activity: "idle", reason: "", needsApproval: false });
+    return { ok: true, agentId: a.id, state: "resting" };
+  }
+
   function removeAgents(ids) {
     const removed = new Set();
     for (const id of ids) {
@@ -750,6 +766,7 @@ export function createSessionStore({
     failAllActive,
     recallAgent,
     setAgentState,
+    dismissAgent,
     checkStalls,
     setSessionMeta,
     resetSession,

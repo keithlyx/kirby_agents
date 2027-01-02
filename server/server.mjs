@@ -320,6 +320,24 @@ export async function startServer(options = {}) {
       return;
     }
 
+    if (method === "POST" && pathname === "/api/agents/dismiss") {
+      let body;
+      try {
+        body = await readJsonBody(req);
+      } catch (err) {
+        sendJson(res, 400, { ok: false, error: err.message });
+        return;
+      }
+      const agentId = typeof body?.agentId === "string" ? body.agentId.trim() : "";
+      if (!agentId) {
+        sendJson(res, 400, { ok: false, error: "Missing agentId" });
+        return;
+      }
+      const result = store.dismissAgent(agentId);
+      sendJson(res, result.ok ? 200 : (result.error === "Agent not found" ? 404 : 400), result);
+      return;
+    }
+
     if (method === "GET" && pathname === "/api/doctor") {
       const nowMs = Date.now();
       if (!doctorCache || nowMs - doctorCacheAt > 30000) {

@@ -2,6 +2,7 @@
 
 import {
   PARCEL_META,
+  buildEditorFileUrl,
   contextRatio,
   copyText,
   ctxBarClass,
@@ -90,6 +91,7 @@ export class RosterController {
     this.copyOutputBtn = document.getElementById("copy-output-btn");
     this.copyErrorBtn = document.getElementById("copy-error-btn");
     this.copyResumeBtn = document.getElementById("copy-resume-btn");
+    this.dismissAgentBtn = document.getElementById("dismiss-agent-btn");
     this.drawerTechToggleBtn = document.getElementById("drawer-tech-toggle");
 
     this.inboxBtn = document.getElementById("inbox-btn");
@@ -227,6 +229,28 @@ export class RosterController {
       });
     }
 
+    if (this.dismissAgentBtn) {
+      this.dismissAgentBtn.addEventListener("click", async () => {
+        const w = this.selectedAgentId ? this.office.get(this.selectedAgentId) : null;
+        if (!w) return;
+        try {
+          const res = await fetch("/api/agents/dismiss", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ agentId: w.id }),
+          });
+          if (res.ok) {
+            this.onNotify("ok", `Dismissed alert for ${w.displayName}`);
+          } else {
+            const err = await res.json().catch(() => null);
+            this.onNotify("warn", err?.error || "Could not dismiss alert");
+          }
+        } catch {
+          this.onNotify("err", "Bridge offline — could not dismiss alert");
+        }
+      });
+    }
+
     document.addEventListener("keydown", (ev) => {
       if (ev.key === "Escape") {
         if (this.inboxOpen) {
@@ -268,13 +292,31 @@ export class RosterController {
 
     if (target.kind === "file") {
       const sentToIde = postToIdeHost({ type: "openFile", filePath: target.filePath });
+      if (sentToIde) {
+        copyText(target.filePath, btnEl, defaultLabel || target.label);
+        this.onNotify("ok", `Opening ${target.filePath} in editor`);
+        return true;
+      }
+      let editorScheme = "vscode";
+      try {
+        editorScheme = window.localStorage.getItem("kirbyAgents.editorScheme") || "vscode";
+      } catch {
+        editorScheme = "vscode";
+      }
+      const editorUrl = buildEditorFileUrl(target.filePath, editorScheme);
       copyText(target.filePath, btnEl, defaultLabel || target.label);
-      this.onNotify(
-        "ok",
-        sentToIde
-          ? `Opening ${target.filePath} in editor`
-          : `Copied file path: ${target.filePath}`
-      );
+      if (editorUrl) {
+        const a = document.createElement("a");
+        a.href = editorUrl;
+        a.style.display = "none";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        const base = target.filePath.split(/[\\/]/).pop() || target.filePath;
+        this.onNotify("ok", `Opening ${base} in ${editorScheme} (path copied)`);
+      } else {
+        this.onNotify("ok", `Copied file path: ${target.filePath}`);
+      }
       return true;
     }
     return false;
