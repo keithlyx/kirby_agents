@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import {
   MAX_CSS_LINES,
   MAX_JS_LINES,
+  checkDomIdParity,
   checkFileGuardrails,
   stripJsComments,
 } from "../../scripts/check-guardrails.mjs";
@@ -72,4 +73,35 @@ test("checkFileGuardrails enforces max-file-lines cap on JS/MJS and CSS files", 
   const cssHits = checkFileGuardrails("public/css/huge.css", hugeCss);
   assert.equal(cssHits.length, 1);
   assert.equal(cssHits[0].rule, "max-file-lines");
+});
+
+test("checkDomIdParity validates literal getElementById calls against HTML ids and ignores comments", () => {
+  const html = `<main><canvas id="office-canvas"></canvas><button id='mode-toggle'></button></main>`;
+  const okJs = [
+    {
+      file: "public/js/ok.js",
+      source: [
+        'const c = document.getElementById("office-canvas");',
+        "const b = document.getElementById('mode-toggle');",
+        '// document.getElementById("commented-out-id");',
+      ].join("\n"),
+    },
+  ];
+  assert.deepEqual(checkDomIdParity(html, okJs), []);
+
+  const badJs = [
+    {
+      file: "public/js/bad.js",
+      source: [
+        'const c = document.getElementById("office-canvas");',
+        'const missing = document.getElementById("renamed-control");',
+      ].join("\n"),
+    },
+  ];
+  const hits = checkDomIdParity(html, badJs);
+  assert.equal(hits.length, 1);
+  assert.equal(hits[0].rule, "dom-id-parity");
+  assert.equal(hits[0].file, "public/js/bad.js");
+  assert.equal(hits[0].line, 2);
+  assert.match(hits[0].message, /renamed-control/);
 });

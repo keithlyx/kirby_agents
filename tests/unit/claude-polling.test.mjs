@@ -24,10 +24,10 @@ test("Claude caches discovery and unchanged headers while polling the selected t
   const adapter = createClaudeCodeAdapter({ store, projectsDir: dir, now: () => now });
   let headerReads = 0;
   const readSync = fs.readSync;
-  fs.readSync = function (fd, buffer, offset, length, position) {
+  fs.readSync = /** @type {any} */ (function (fd, buffer, offset, length, position) {
     if (length === 65536 && position === 0) headerReads++;
     return readSync.apply(this, arguments);
-  };
+  });
   t.after(() => { fs.readSync = readSync; });
 
   assert.equal(adapter.listRootSessions().length, 2);

@@ -276,6 +276,10 @@ export async function callTool(name, args = {}) {
   throw new Error("unknown tool: " + name);
 }
 
+/**
+ * @param {any} msg
+ * @param {(response: any) => void} [sendFn]
+ */
 export async function handleMessage(msg, sendFn = () => {}) {
   const { id, method, params } = msg;
   if (!msg || msg.jsonrpc !== "2.0") return;

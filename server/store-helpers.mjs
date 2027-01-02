@@ -166,7 +166,7 @@ export function rememberFileHistory(agent, files, cwd = "") {
   return changed;
 }
 
-export function checkAgentFileLock(agents, editLocks, { filePath, cwd = "", agentId = "", sessionId: callerSessionId = "" } = {}, maybePath, maybeText = (value) => value) {
+export function checkAgentFileLock(agents, editLocks, { filePath = "", cwd = "", agentId = "", sessionId: callerSessionId = "" } = {}, maybePath, maybeText = (value) => value) {
   const norm = normalizeTouchedPath(filePath);
   const identity = resolveWorkspaceFile(filePath, cwd);
   if (!norm || !identity) return { file: maybePath(norm), locked: false, conflicts: [] };

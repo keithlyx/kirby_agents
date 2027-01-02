@@ -26,7 +26,7 @@ const MAX_ALL_TOWN_SESSIONS = 12;
 const ALL_TOWN_RECENCY_MS = 2 * 60 * 60 * 1000;
 
 export function createMultiHarnessAdapter({
-  store,
+  store = undefined,
   harness = "auto",
   sessionsDir = path.join(os.homedir(), ".codex", "sessions"),
   antigravityDir = null,

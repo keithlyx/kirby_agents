@@ -250,8 +250,8 @@ export function createSessionStore({
   }
 
   function spawnAgent({
-    id,
-    name,
+    id = undefined,
+    name = undefined,
     threadId = null,
     task = "",
     state = "working",
@@ -273,8 +273,8 @@ export function createSessionStore({
     tokens = null,
     filesTouched = [],
     editingFiles = [],
-    spawnedAt,
-    lastActivityAt,
+    spawnedAt = undefined,
+    lastActivityAt = undefined,
   } = {}) {
     if (!id) throw new Error("spawnAgent requires an agent id");
     const existing = agents.get(id);
@@ -655,6 +655,9 @@ export function createSessionStore({
     return stalledIds;
   }
 
+  /**
+   * @param {Record<string, any>} [meta]
+   */
   function setSessionMeta(meta = {}) {
     if ("sessionId" in meta) sessionId = meta.sessionId ?? null;
     if ("sessionLabel" in meta) sessionLabel = String(meta.sessionLabel ?? "");
@@ -673,6 +676,9 @@ export function createSessionStore({
     });
   }
 
+  /**
+   * @param {Record<string, any>} [meta]
+   */
   function resetSession(meta = {}) {
     agents.clear();
     editLocks.clear();

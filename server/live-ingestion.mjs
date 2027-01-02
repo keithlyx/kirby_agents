@@ -45,10 +45,10 @@ export function createLiveIngestion(store) {
   }
 
   function createTranscriptView(harness, {
-    sessionId,
-    project,
+    sessionId = undefined,
+    project = undefined,
     beforeReset = () => {},
-    publishMeta = () => {},
+    publishMeta = (_meta) => {},
   } = {}) {
     const members = new Set();
     const tokenTotals = new Map();

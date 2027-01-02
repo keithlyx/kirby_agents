@@ -127,7 +127,7 @@ function probeClaudeSession(filePath, projectDirName, st) {
 }
 
 export function createClaudeCodeAdapter({
-  store,
+  store = undefined,
   projectsDir = defaultClaudeProjectsDir(),
   pollMs = 900,
   indexTtlMs = 5000,

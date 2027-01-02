@@ -123,8 +123,10 @@ function notifyTownAssetLoaded() {
 }
 
 export function loadTownSprites() {
-  const jobs = Object.entries(TOWN_MANIFEST).map(([name, [file, dw]]) =>
+  const jobs = Object.entries(TOWN_MANIFEST).map(([name, [rawFile, rawDw]]) =>
     new Promise((resolve) => {
+      const file = String(rawFile);
+      const dw = Number(rawDw);
       const img = new Image();
       img.onload = () => {
         const w = dw;
@@ -133,10 +135,10 @@ export function loadTownSprites() {
           : dw;
         townImages.set(name, { img, w, h });
         notifyTownAssetLoaded();
-        resolve();
+        resolve(undefined);
       };
       img.onerror = () => {
-        resolve();
+        resolve(undefined);
       };
       img.src = "/assets/town/" + file;
     })

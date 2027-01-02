@@ -85,7 +85,7 @@ function probeGeminiSession(filePath, revision, data) {
 }
 
 export function createGeminiCliAdapter({
-  store,
+  store = undefined,
   rootDir = defaultGeminiChatsRoot(),
   pollMs = 900,
   indexTtlMs = 5000,

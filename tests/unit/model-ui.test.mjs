@@ -21,7 +21,7 @@ class Element {
 
 test("model telemetry appears in roster and drawer, clears and respects Meeting Mode", () => {
   const previousDocument = globalThis.document;
-  globalThis.document = { createElement: () => new Element() };
+  /** @type {any} */ (globalThis).document = { createElement: () => new Element() };
   try {
     const worker = {
       id: "worker", name: "Worker", displayName: "Worker", character: { id: "kirby" },
@@ -67,11 +67,11 @@ test("model telemetry appears in roster and drawer, clears and respects Meeting 
 
 test("failure reason is visible only for failed workers outside Meeting Mode", () => {
   const previousDocument = globalThis.document;
-  globalThis.document = { createElement: () => new Element() };
+  /** @type {any} */ (globalThis).document = { createElement: () => new Element() };
   try {
     const failure = new Element();
     let hidden;
-    failure.classList.toggle = (name, value) => {
+    /** @type {any} */ (failure).classList.toggle = (name, value) => {
       if (name === "hidden") hidden = value;
     };
     const ctrl = { privacyMode: false, drawerFailureEl: failure };

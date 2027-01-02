@@ -17,7 +17,7 @@ import {
 export { DEMO_ROLES };
 
 export function createDemoSwarmAdapter({
-  store,
+  store = undefined,
   agents: agentCount = 16,
   scenario = null,
   tickMs = null,

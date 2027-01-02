@@ -123,7 +123,7 @@ test("redacted HTTP, SSE and MCP expose only public session and worker fields", 
     const oldPort = process.env.KIRBY_AGENTS_PORT;
     process.env.KIRBY_AGENTS_PORT = String(srv.port);
     try {
-      const { callTool } = await import("../../server/mcp.mjs?redaction-test");
+      const { callTool } = await import(/** @type {any} */ ("../../server/mcp.mjs?redaction-test"));
       for (const tool of ["kirby_agents_status", "kirby_open_plaza"]) {
         const result = await callTool(tool);
         assert.equal(result.structuredContent.running, true);

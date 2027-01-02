@@ -128,7 +128,7 @@ function probeAntigravityTranscript(filePath) {
 }
 
 export function createAntigravityAdapter({
-  store,
+  store = undefined,
   roots = defaultAntigravityRoots(),
   pollMs = 900,
   indexTtlMs = 5000,

@@ -68,7 +68,7 @@ function loadNodeSqlite() {
 }
 
 export function createOpenCodeAdapter({
-  store,
+  store = undefined,
   dataDir = defaultOpenCodeDir(),
   pollMs = 1200,
   indexTtlMs = 4000,

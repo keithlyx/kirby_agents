@@ -101,7 +101,7 @@ function ensureAgent(store, { agentId, workerId, name, harness, project, task, h
 /**
  * Ingests one lifecycle hook JSON event into the session store.
  *
- * @param {ReturnType<import("./session-store.mjs").createSessionStore>} store
+ * @param {any} store
  * @param {Record<string, any>} payload
  * @param {{ collisionMode?: "warn" | "block" | "off", resolveAgentId?: (harness: string, workerId: string) => string }} [opts]
  */

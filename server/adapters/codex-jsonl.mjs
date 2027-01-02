@@ -186,7 +186,7 @@ export function findRolloutDirs(sessionsDir, maxDateDirs = 14) {
 }
 
 export function createCodexJsonlAdapter({
-  store,
+  store = undefined,
   sessionsDir = path.join(os.homedir(), ".codex", "sessions"),
   pollMs = 700,
   indexTtlMs = 5000,
