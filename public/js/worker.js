@@ -11,6 +11,7 @@ import {
 } from "./town-props.js";
 import { drawWorkerBubbleAndFx, drawWorkerSprite } from "./worker-render.js";
 import { privateWorkerName } from "./ui-format.js";
+import { createTreatReaction } from "./treats.js";
 
 const WALK_SPEED = 155;          // px/s
 const DELIVER_WALK_SPEED = 98;   // gentle readable delivery stroll to Kirby
@@ -82,6 +83,7 @@ export class Worker {
     this.lastZzz = 0;
     this.throwAnim = null;
     this.bin = null;
+    this.treatFx = null;
 
     // Preload this character's 9-frame pose sheet on demand
     if (this.character.sheetUrl) {
@@ -489,9 +491,33 @@ export class Worker {
     }
   }
 
+  giveTreat(kind = "coffee", now = performance.now()) {
+    this.treatFx = createTreatReaction(kind, now);
+    const head = this.headPos();
+    const count = prefersReducedMotion() ? 2 : 5;
+    for (let i = 0; i < count; i++) {
+      const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.3;
+      const speed = 18 + Math.random() * 20;
+      this.sparkles.push({
+        x: head.x + (Math.random() - 0.5) * 14,
+        y: head.y - 6,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 26,
+        size: 3.5 + Math.random() * 2,
+        color: SPARKLE_COLORS[i % SPARKLE_COLORS.length],
+        born: now + Math.random() * 90,
+        life: 580 + Math.random() * 240,
+      });
+    }
+  }
+
   /* ---------- per-frame update -------------------------------------- */
   update(now, dt) {
     this.bubble.update(now);
+
+    if (this.treatFx && now - this.treatFx.startMs >= this.treatFx.durationMs) {
+      this.treatFx = null;
+    }
 
     // Update celebration sparkles
     if (this.sparkles.length) {

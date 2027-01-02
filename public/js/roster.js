@@ -44,6 +44,7 @@ export class RosterController {
     this.onSelectChange = opts.onSelectChange || (() => {});
     this.onRowClick = opts.onRowClick || (() => {});
     this.onNotify = opts.onNotify || (() => {});
+    this.onTreatWorker = opts.onTreatWorker || (() => {});
     this.displayMode = opts.displayMode || "auto";
     this.privacyMode = Boolean(opts.privacyMode);
 
@@ -89,6 +90,7 @@ export class RosterController {
 
     this.jumpSourceBtn = document.getElementById("jump-source-btn");
     this.copyOutputBtn = document.getElementById("copy-output-btn");
+    this.sendCoffeeBtn = document.getElementById("send-coffee-btn");
     this.copyErrorBtn = document.getElementById("copy-error-btn");
     this.copyResumeBtn = document.getElementById("copy-resume-btn");
     this.dismissAgentBtn = document.getElementById("dismiss-agent-btn");
@@ -113,6 +115,7 @@ export class RosterController {
     this.selectedAgentId = null;
     this.showTechDetailsForAgentId = null;
     this.awayBannerText = "";
+    this._coffeeFlashTimer = 0;
     this.inboxOpen = false;
     this.lastTriggerEl = null;
 
@@ -154,6 +157,7 @@ export class RosterController {
     if (this.inboxMarkSeenBtn) {
       this.inboxMarkSeenBtn.addEventListener("click", () => {
         this.awayBannerText = "";
+    this._coffeeFlashTimer = 0;
         this.markAllDeliverablesSeen();
       });
     }
@@ -226,6 +230,22 @@ export class RosterController {
         if (!w || this.privacyMode) return;
         const text = w.resumeCommand || w.sessionPath || "";
         copyText(text, this.copyResumeBtn, "Copy Resume Cmd");
+      });
+    }
+
+    if (this.sendCoffeeBtn) {
+      this.sendCoffeeBtn.addEventListener("click", () => {
+        const w = this.selectedAgentId ? this.office.get(this.selectedAgentId) : null;
+        if (!w) return;
+        this.onTreatWorker(w.id, "coffee");
+        if (this.sendCoffeeBtn) {
+          this.sendCoffeeBtn.textContent = "☕ Sent!";
+          if (this._coffeeFlashTimer) clearTimeout(this._coffeeFlashTimer);
+          this._coffeeFlashTimer = window.setTimeout(() => {
+            if (this.sendCoffeeBtn) this.sendCoffeeBtn.textContent = "☕ Send Coffee";
+            this._coffeeFlashTimer = 0;
+          }, 1100);
+        }
       });
     }
 

@@ -16,6 +16,7 @@ import {
   drawFallbackKirbyPavilion,
   drawStarShape,
 } from "./town-props.js";
+import { createTreatReaction, drawActorTreatFx, getTreatHopOffset } from "./treats.js";
 
 /* ====================================== Kirby — Warp Star Pavilion Leader */
 export class Coordinator {
@@ -24,6 +25,7 @@ export class Coordinator {
     this.nodUntil = 0;
     this.bubble = new CoordinatorBubble();
     this.sparkles = [];
+    this.treatFx = null;
     loadCharacterSheet(this.meta.sheetUrl);
   }
 
@@ -56,7 +58,27 @@ export class Coordinator {
     }
   }
 
+  giveTreat(kind = "tomato", now = performance.now()) {
+    this.treatFx = createTreatReaction(kind, now);
+    this.nodUntil = Math.max(this.nodUntil, now + 780);
+    const count = prefersReducedMotion() ? 2 : 6;
+    for (let i = 0; i < count; i++) {
+      this.sparkles.push({
+        x: LAYOUT.boss.x + (Math.random() - 0.5) * 54,
+        y: LAYOUT.boss.bossBottom - 54,
+        vy: -24 - Math.random() * 20,
+        size: 4 + Math.random() * 2.5,
+        color: SPARKLE_COLORS[i % SPARKLE_COLORS.length],
+        born: now,
+        life: 650,
+      });
+    }
+  }
+
   update(now, dt) {
+    if (this.treatFx && now - this.treatFx.startMs >= this.treatFx.durationMs) {
+      this.treatFx = null;
+    }
     if (this.sparkles.length) {
       for (const sp of this.sparkles) {
         sp.y += (sp.vy * dt) / 1000;
@@ -69,7 +91,8 @@ export class Coordinator {
     const nodding = now < this.nodUntil;
     const reduced = prefersReducedMotion();
     const idleBob = reduced ? 0 : Math.sin(now / 580) * 1.6;
-    const nodDy = nodding && !reduced ? -Math.abs(Math.sin((this.nodUntil - now) / 120)) * 6 : idleBob;
+    const nodDy = (nodding && !reduced ? -Math.abs(Math.sin((this.nodUntil - now) / 120)) * 6 : idleBob)
+      + getTreatHopOffset(this.treatFx, now, reduced);
     const frame = nodding ? FRAMES.CELEBRATE_HOP : FRAMES.IDLE_FRONT;
 
     // 1. Kirby's Warp Star Delivery Stand & Cottage Arch
@@ -138,6 +161,10 @@ export class Coordinator {
       ctx.globalAlpha = 1 - t;
       drawStarShape(ctx, sp.x, sp.y, sp.size, sp.size * 0.45, sp.color);
       ctx.restore();
+    }
+
+    if (this.treatFx) {
+      drawActorTreatFx(ctx, this.treatFx, LAYOUT.boss.x, LAYOUT.boss.bossBottom - 44, now);
     }
   }
 

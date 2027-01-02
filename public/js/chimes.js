@@ -37,6 +37,14 @@ export function createChimePlayer() {
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
         osc.start(now);
         osc.stop(now + 0.25);
+      } else if (kind === "treat") {
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(659.25, now);
+        osc.frequency.exponentialRampToValueAtTime(987.77, now + 0.1);
+        gain.gain.setValueAtTime(0.06, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+        osc.start(now);
+        osc.stop(now + 0.21);
       } else {
         osc.type = "sine";
         osc.frequency.setValueAtTime(280, now);
